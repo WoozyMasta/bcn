@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 WoozyMasta
-// Source: github.com/woozymasta/bcn
+// SPDX-FileCopyrightText: 2026 WoozyMasta
+// Source: https://github.com/woozymasta/bcn
 
 // Package simd provides the amd64 SIMD (AVX2/SSE2, BMI2) assembly kernels used
 // by the bcn encoder/decoder, together with runtime CPU feature flags. The

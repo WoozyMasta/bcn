@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 WoozyMasta
-// Source: github.com/woozymasta/bcn
+// SPDX-FileCopyrightText: 2026 WoozyMasta
+// Source: https://github.com/woozymasta/bcn
 
 // BC7 mode 6: a single subset over all 16 texels,
 // RGBA endpoints at 7 bits plus a shared P-bit (8-bit precision, lossless endpoints) and 4-bit indices.

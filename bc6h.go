@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 WoozyMasta
-// Source: github.com/woozymasta/bcn
+// SPDX-FileCopyrightText: 2026 WoozyMasta
+// Source: https://github.com/woozymasta/bcn
 
 // BC6H (HDR RGB, half-float) decoder.
 // Block decoder ported from bcdec_bc6h_half in bcdec.h

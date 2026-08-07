@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 WoozyMasta
-// Source: github.com/woozymasta/bcn
+// SPDX-FileCopyrightText: 2026 WoozyMasta
+// Source: https://github.com/woozymasta/bcn
 
 // Tables ported verbatim from bcdec.h
 // (MIT/Unlicense, (c) 2022 Sergii Kudlai).
