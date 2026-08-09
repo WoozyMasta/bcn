@@ -61,6 +61,7 @@ func bc6hPrequantize(h uint16, signed bool) int {
 
 	s := h & 0x8000
 	mag := int(h & 0x7FFF)
+
 	if mag == 0 {
 		return 0
 	}
@@ -80,18 +81,22 @@ func bc6hQuantize(val, bits int, signed bool) int {
 		if bits >= 15 {
 			return val
 		}
+
 		if val == 0 {
 			return 0
 		}
+
 		if val == 0xFFFF {
 			return (1 << uint(bits)) - 1
 		}
+
 		return ((val << uint(bits)) - 0x8000) >> 16
 	}
 
 	if bits >= 16 {
 		return val
 	}
+
 	if val == 0 {
 		return 0
 	}
@@ -100,6 +105,7 @@ func bc6hQuantize(val, bits int, signed bool) int {
 		if val == 0x7FFF {
 			return (1 << uint(bits-1)) - 1
 		}
+
 		return ((val << uint(bits-1)) - 0x4000) >> 15
 	}
 
@@ -126,6 +132,7 @@ func bc6hCreateDelta(ep0, epT, deltaBits int, bad *bool) int {
 	delta := epT - ep0
 	mask := (1 << uint(deltaBits)) - 1
 	half := 1 << uint(deltaBits-1)
+
 	if delta >= 0 {
 		if delta >= half {
 			*bad = true
@@ -155,6 +162,7 @@ func bc6hCreateDeltaRGB(ep0, epT [3]int, db [3]int, bad *bool) [3]int {
 // bc6hBlockPreQ converts a 4x4 RGB half-float block to the pre-quantized int domain.
 func bc6hBlockPreQ(block [48]uint16, signed bool) [16][3]int {
 	var out [16][3]int
+
 	for i := range 16 {
 		out[i][0] = bc6hPrequantize(block[i*3+0], signed)
 		out[i][1] = bc6hPrequantize(block[i*3+1], signed)
@@ -167,24 +175,30 @@ func bc6hBlockPreQ(block [48]uint16, signed bool) [16][3]int {
 // bc6hMaxDistPair returns the two texels in pq with the greatest L2 distance.
 func bc6hMaxDistPair(pq *[16][3]int) ([3]int, [3]int) {
 	bi, bj, bestD := 0, 1, -1
+
 	for i := range 16 {
 		for j := i + 1; j < 16; j++ {
 			dr := pq[i][0] - pq[j][0]
 			dg := pq[i][1] - pq[j][1]
 			db := pq[i][2] - pq[j][2]
+
 			if d := dr*dr + dg*dg + db*db; d > bestD {
 				bestD, bi, bj = d, i, j
 			}
 		}
 	}
+
 	return pq[bi], pq[bj]
 }
 
 // bc6hSubsetMaxDistPair returns max-distance pair within one subset.
 func bc6hSubsetMaxDistPair(pq *[16][3]int, part int, subset int) ([3]int, [3]int) {
 	bi, bj, bestD := -1, -1, -1
+
 	var first [3]int
+
 	haveFirst := false
+
 	for i := range 16 {
 		if int(bc6hPartitionSets[part][i]&0x01) != subset {
 			continue
@@ -203,6 +217,7 @@ func bc6hSubsetMaxDistPair(pq *[16][3]int, part int, subset int) ([3]int, [3]int
 			dr := pq[i][0] - pq[j][0]
 			dg := pq[i][1] - pq[j][1]
 			db := pq[i][2] - pq[j][2]
+
 			if d := dr*dr + dg*dg + db*db; d > bestD {
 				bestD, bi, bj = d, i, j
 			}
@@ -226,11 +241,16 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 	}
 
 	var keys [32]int
+
 	for p := range 32 {
-		var sum [2][3]int
-		var sumSq [2][3]int
-		var cnt [2]int
+		var (
+			sum   [2][3]int
+			sumSq [2][3]int
+			cnt   [2]int
+		)
+
 		parts := &bc6hPartitionSets[p]
+
 		for i := range 16 {
 			s := int(parts[i] & 0x01)
 			r := int(blk32[i])
@@ -246,6 +266,7 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 		}
 
 		total := 0
+
 		for s := range 2 {
 			if cnt[s] > 0 {
 				for c := range 3 {
@@ -254,6 +275,7 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 				}
 			}
 		}
+
 		keys[p] = total<<5 | p
 	}
 
@@ -265,10 +287,12 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 				m = j
 			}
 		}
+
 		keys[i], keys[m] = keys[m], keys[i]
 	}
 
 	var order [32]int
+
 	for i := range maxN {
 		order[i] = keys[i] & 0x1F
 	}
@@ -280,8 +304,9 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 // Pre-computing this once per block eliminates repeated per-call conversions.
 func bc6hBlockSOA(pq *[16][3]int) [48]int32 {
 	var out [48]int32
+
 	for i := range 16 {
-		out[i] = int32(pq[i][0])    // #nosec G115 -- pre-quantized, max ~65534 < 2^31.
+		out[i] = int32(pq[i][0])    // #nosec G115 // pre-quantized, max ~65534 < 2^31.
 		out[16+i] = int32(pq[i][1]) // #nosec G115
 		out[32+i] = int32(pq[i][2]) // #nosec G115
 	}
@@ -314,7 +339,9 @@ func bc6hFindIdx2(blk32 *[48]int32, pq *[16][3]int, ep0, ep1 [3]int, part, subse
 // in the inner loop and removes the -1 sentinel with math.MaxInt.
 func bc6hFindIndices1SubGo(pq *[16][3]int, ep0, ep1 [3]int) [16]byte {
 	var palR, palG, palB [16]int
+
 	w := bc6hAWeight4
+
 	for k := range 16 {
 		wk := w[k]
 		palR[k] = (ep0[0]*(64-wk) + ep1[0]*wk + 32) >> 6
@@ -323,27 +350,33 @@ func bc6hFindIndices1SubGo(pq *[16][3]int, ep0, ep1 [3]int) [16]byte {
 	}
 
 	var idx [16]byte
+
 	for i := range 16 {
 		pr, pg, pb := pq[i][0], pq[i][1], pq[i][2]
 		bestE, best := math.MaxInt, 0
+
 		for k := range 16 {
 			dr := pr - palR[k]
 			if dr < 0 {
 				dr = -dr
 			}
+
 			dg := pg - palG[k]
 			if dg < 0 {
 				dg = -dg
 			}
+
 			db := pb - palB[k]
 			if db < 0 {
 				db = -db
 			}
+
 			if e := dr + dg + db; e < bestE {
 				bestE, best = e, k
 			}
 		}
-		idx[i] = byte(best) // #nosec G115 -- best is in [0,15].
+
+		idx[i] = byte(best) // #nosec G115 // best is in [0,15].
 	}
 
 	return idx
@@ -352,7 +385,9 @@ func bc6hFindIndices1SubGo(pq *[16][3]int, ep0, ep1 [3]int) [16]byte {
 // bc6hFindIndices2SubGo is the pure-Go fallback used by bc6hFindIdx2.
 func bc6hFindIndices2SubGo(pq *[16][3]int, ep0, ep1 [3]int, part, subset int) [16]byte {
 	var palR, palG, palB [8]int
+
 	w := bc6hAWeight3
+
 	for k := range 8 {
 		wk := w[k]
 		palR[k] = (ep0[0]*(64-wk) + ep1[0]*wk + 32) >> 6
@@ -361,6 +396,7 @@ func bc6hFindIndices2SubGo(pq *[16][3]int, ep0, ep1 [3]int, part, subset int) [1
 	}
 
 	var idx [16]byte
+
 	for i := range 16 {
 		if int(bc6hPartitionSets[part][i]&0x01) != subset {
 			continue
@@ -368,24 +404,29 @@ func bc6hFindIndices2SubGo(pq *[16][3]int, ep0, ep1 [3]int, part, subset int) [1
 
 		pr, pg, pb := pq[i][0], pq[i][1], pq[i][2]
 		bestE, best := math.MaxInt, 0
+
 		for k := range 8 {
 			dr := pr - palR[k]
 			if dr < 0 {
 				dr = -dr
 			}
+
 			dg := pg - palG[k]
 			if dg < 0 {
 				dg = -dg
 			}
+
 			db := pb - palB[k]
 			if db < 0 {
 				db = -db
 			}
+
 			if e := dr + dg + db; e < bestE {
 				bestE, best = e, k
 			}
 		}
-		idx[i] = byte(best) // #nosec G115 -- best is in [0,7].
+
+		idx[i] = byte(best) // #nosec G115 // best is in [0,7].
 	}
 
 	return idx
@@ -408,6 +449,7 @@ func bc6hSwap2Sub(pq *[16][3]int, blk32 *[48]int32, ep0, ep1 *[3]int, idx *[16]b
 	if subset == 1 {
 		anchor = bc6hAnchorIndex2Sub[part]
 	}
+
 	if idx[anchor]&0x04 == 0 {
 		return
 	}
@@ -441,6 +483,7 @@ func bc6hHalfErrorValue(h uint16, signed bool) int64 {
 // and the decoded result in the finishUnquantize half-int domain.
 func bc6hBlockError(original, decoded [48]uint16, signed bool) int64 {
 	var total int64
+
 	for i := range 48 {
 		d := bc6hHalfErrorValue(original[i], signed) - bc6hHalfErrorValue(decoded[i], signed)
 		total += d * d
@@ -452,8 +495,10 @@ func bc6hBlockError(original, decoded [48]uint16, signed bool) int64 {
 // bc6hLSQ1Sub refits endpoints using least-squares for a fixed index assignment.
 // Returns false if degenerate.
 func bc6hLSQ1Sub(pq *[16][3]int, idx *[16]byte) ([3]int, [3]int, bool) {
-	var saa, sbb, sab int
-	var sap, sbp [3]int
+	var (
+		saa, sbb, sab int
+		sap, sbp      [3]int
+	)
 
 	w := bc6hAWeight4[:]
 	for i, px := range pq {
@@ -462,6 +507,7 @@ func bc6hLSQ1Sub(pq *[16][3]int, idx *[16]byte) ([3]int, [3]int, bool) {
 		saa += a * a
 		sbb += b * b
 		sab += a * b
+
 		for c := range 3 {
 			sap[c] += a * px[c]
 			sbp[c] += b * px[c]
@@ -474,11 +520,13 @@ func bc6hLSQ1Sub(pq *[16][3]int, idx *[16]byte) ([3]int, [3]int, bool) {
 	}
 
 	var ep0, ep1 [3]int
+
 	for c := range 3 {
 		v0, v1 := lsqSolvePair(64, saa, sbb, sab, sap[c], sbp[c], denom)
 		ep0[c] = v0
 		ep1[c] = v1
 	}
+
 	return ep0, ep1, true
 }
 
@@ -523,11 +571,13 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 	}
 
 	var best [16]byte
+
 	bestErr := int64(-1)
 
 	tryCandidate := func(encoded [16]byte) {
 		dec := decodeBlockBC6H(encoded[:], signed)
 		err := bc6hBlockError(block, dec, signed)
+
 		if bestErr < 0 || err < bestErr {
 			bestErr = err
 			best = encoded
@@ -543,6 +593,7 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 			if ep0raw[c] < 0 {
 				ep0raw[c] = 0
 			}
+
 			if ep1raw[c] < 0 {
 				ep1raw[c] = 0
 			}
@@ -601,6 +652,7 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 				nq0 = bc6hQuantizeEP(nuq0, md.wBits, signed)
 				nq1 = bc6hQuantizeEP(nuq1, md.wBits, signed)
 				tryCandidate(packBC6HMode10(nq0, nq1, nidx))
+
 				if nidx == idx {
 					break
 				}
@@ -620,6 +672,7 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 			// pre-check delta overflow with initial seed before paying for index assignment
 			bad := false
 			bc6hCreateDeltaRGB(q0, q1raw, md.deltaBits, &bad)
+
 			if bad {
 				continue
 			}
@@ -642,16 +695,20 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 			q1f := bc6hQuantizeEP(uq1, md.wBits, signed)
 			bad = false
 			q1d := bc6hCreateDeltaRGB(q0f, q1f, md.deltaBits, &bad)
+
 			if bad {
 				continue
 			}
 
 			var enc [16]byte
+
 			switch modeIdx {
 			case 11:
 				enc = packBC6HMode11(q0f, q1d, idx)
+
 			case 12:
 				enc = packBC6HMode12(q0f, q1d, idx)
+
 			case 13:
 				enc = packBC6HMode13(q0f, q1d, idx)
 			}
@@ -668,6 +725,7 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 			packBC6HMode5, packBC6HMode6, packBC6HMode7, packBC6HMode8, packBC6HMode9,
 		}
 		modeOrder := []int{9, 5, 0, 1, 2, 3, 4, 6, 7, 8} // non-transformed first, then by wBits
+
 		if quality < 4 {
 			modeOrder = []int{9, 5}
 		}
@@ -683,12 +741,15 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 					if ep0s[c] < 0 {
 						ep0s[c] = 0
 					}
+
 					if ep1s[c] < 0 {
 						ep1s[c] = 0
 					}
+
 					if ep2s[c] < 0 {
 						ep2s[c] = 0
 					}
+
 					if ep3s[c] < 0 {
 						ep3s[c] = 0
 					}
@@ -708,6 +769,7 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 					bc6hCreateDeltaRGB(q0, q1raw, md.deltaBits, &bad)
 					bc6hCreateDeltaRGB(q0, q2raw, md.deltaBits, &bad)
 					bc6hCreateDeltaRGB(q0, q3raw, md.deltaBits, &bad)
+
 					if bad {
 						continue
 					}
@@ -735,8 +797,10 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 				}
 
 				var idx [16]byte
+
 				s0idx := bc6hFindIdx2(&blk32, &pq, uq0, uq1, part, 0)
 				s1idx := bc6hFindIdx2(&blk32, &pq, uq2, uq3, part, 1)
+
 				for i := range 16 {
 					if bc6hPartitionSets[part][i]&0x01 == 0 {
 						idx[i] = s0idx[i]
@@ -754,11 +818,13 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 				q3f := bc6hQuantizeEP(uq3, md.wBits, signed)
 
 				var q1d, q2d, q3d [3]int
+
 				if md.transformed {
 					bad := false
 					q1d = bc6hCreateDeltaRGB(q0f, q1f, md.deltaBits, &bad)
 					q2d = bc6hCreateDeltaRGB(q0f, q2f, md.deltaBits, &bad)
 					q3d = bc6hCreateDeltaRGB(q0f, q3f, md.deltaBits, &bad)
+
 					if bad {
 						continue
 					}
@@ -785,18 +851,22 @@ func encodeRangeBC6H(src []uint16, dst []byte, width, height, bx, start, end int
 
 	for range end - start {
 		var block [48]uint16
+
 		bxOff := x * 4
 		byOff := y * 4
+
 		for row := range 4 {
 			py := byOff + row
 			if py >= height {
 				py = height - 1
 			}
+
 			for col := range 4 {
 				px := bxOff + col
 				if px >= width {
 					px = width - 1
 				}
+
 				off := (py*width + px) * 3
 				block[(row*4+col)*3+0] = src[off+0]
 				block[(row*4+col)*3+1] = src[off+1]
@@ -806,8 +876,10 @@ func encodeRangeBC6H(src []uint16, dst []byte, width, height, bx, start, end int
 
 		enc := encodeBlockBC6H(block, signed, quality)
 		copy(dst[spos:spos+16], enc[:])
+
 		spos += 16
 		x++
+
 		if x == bx {
 			x = 0
 			y++
@@ -821,6 +893,7 @@ func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *Encode
 	if width <= 0 || height <= 0 {
 		return nil, ErrInvalidDimensions
 	}
+
 	if len(src) != width*height*3 {
 		return nil, ErrInvalidHDRSliceLength
 	}
@@ -832,35 +905,45 @@ func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *Encode
 
 	quality := QualityLevelBalanced
 	workers := runtime.GOMAXPROCS(0)
+
 	if opts != nil {
 		if opts.QualityLevel > 0 {
 			quality = opts.QualityLevel
 		}
+
 		if opts.Workers > 0 {
 			workers = opts.Workers
 		}
 	}
+
 	if workers > total {
 		workers = total
 	}
 
 	if workers <= 1 || total < 256*workers {
 		encodeRangeBC6H(src, dst, width, height, bx, 0, total, signed, quality)
+
 		return dst, nil
 	}
 
 	var wg sync.WaitGroup
+
 	wg.Add(workers)
+
 	for w := 0; w < workers; w++ {
 		s := (total * w) / workers
 		e := (total * (w + 1)) / workers
+
 		go func(s, e int) {
 			defer wg.Done()
+
 			encodeRangeBC6H(src, dst, width, height, bx, s, e, signed, quality)
 		}(s, e)
 	}
+
 	wg.Wait()
 
 	_ = by
+
 	return dst, nil
 }

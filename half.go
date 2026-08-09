@@ -23,10 +23,12 @@ func float16ToFloat32(h uint16) float32 {
 		// Subnormal half -> normalized float32.
 		// Shift mantissa left until the implicit leading 1 is in place.
 		exp = 1
+
 		for mant&0x400 == 0 {
 			mant <<= 1
 			exp--
 		}
+
 		mant &= 0x3ff
 
 		return math.Float32frombits(sign | ((exp + (127 - 15)) << 23) | (mant << 13))
@@ -54,6 +56,7 @@ func float32ToFloat16(f float32) uint16 {
 		if mant != 0 {
 			return sign | 0x7e00 // quiet NaN
 		}
+
 		return sign | 0x7c00 // Inf
 	}
 
@@ -76,6 +79,7 @@ func float32ToFloat16(f float32) uint16 {
 		// Round half-to-even using the discarded bits.
 		roundBit := uint32(1) << (shift - 1)
 		sticky := significand & (roundBit - 1)
+
 		if significand&roundBit != 0 && (sticky != 0 || halfMant&1 != 0) {
 			halfMant++
 		}
@@ -87,14 +91,17 @@ func float32ToFloat16(f float32) uint16 {
 	// Round the 23-bit mantissa to 10 bits (round-to-nearest-even).
 	// Bit 12 is the first discarded bit.
 	const roundBit = 1 << 12
+
 	halfMant := uint16(mant >> 13)
 	roundUp := mant&roundBit != 0 && (mant&(roundBit-1) != 0 || halfMant&1 != 0)
+
 	if roundUp {
 		halfMant++
 		if halfMant == 0x400 {
 			// Mantissa overflow: carry into exponent.
 			exp++
 			halfMant = 0
+
 			if exp >= 31 {
 				return sign | 0x7c00 // overflow to Inf
 			}

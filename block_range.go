@@ -95,6 +95,7 @@ func decodeRangeBC1(data, out []byte, width, height, bx, start, end int) {
 	for range end - start {
 		block := decodeBlockBC1(data[pos : pos+8])
 		storeBlock(out, width, height, x, y, &block)
+
 		pos += 8
 
 		x++
@@ -118,6 +119,7 @@ func decodeRangeBC2(data, out []byte, width, height, bx, start, end int) {
 	for range end - start {
 		block := decodeBlockBC2(data[pos : pos+16])
 		storeBlock(out, width, height, x, y, &block)
+
 		pos += 16
 
 		x++
@@ -141,6 +143,7 @@ func decodeRangeBC3(data, out []byte, width, height, bx, start, end int) {
 	for range end - start {
 		block := decodeBlockBC3(data[pos : pos+16])
 		storeBlock(out, width, height, x, y, &block)
+
 		pos += 16
 
 		x++
@@ -163,9 +166,12 @@ func decodeRangeBC4(data, out []byte, width, height, bx, start, end int) {
 
 	for range end - start {
 		alpha := decodeBlockBC4(data[pos : pos+8])
+
 		var block [64]byte
+
 		expandBC4Block(&block, &alpha)
 		storeBlock(out, width, height, x, y, &block)
+
 		pos += 8
 
 		x++
@@ -189,6 +195,7 @@ func decodeRangeBC5(data, out []byte, width, height, bx, start, end int) {
 	for range end - start {
 		block := decodeBlockBC5(data[pos : pos+16])
 		storeBlock(out, width, height, x, y, &block)
+
 		pos += 16
 
 		x++
@@ -212,6 +219,7 @@ func decodeRangeBC4S(data, out []byte, width, height, bx, start, end int) {
 	for range end - start {
 		block := decodeBlockBC4S(data[pos : pos+8])
 		storeBlock(out, width, height, x, y, &block)
+
 		pos += 8
 
 		x++
@@ -227,6 +235,7 @@ func decodeRangeBC5S(data, out []byte, width, height, bx, start, end int) {
 	if decodeRangeBC5SASM(data, out, width, height, bx, start, end) {
 		return
 	}
+
 	x := start % bx
 	y := start / bx
 	pos := start * 16
@@ -234,6 +243,7 @@ func decodeRangeBC5S(data, out []byte, width, height, bx, start, end int) {
 	for range end - start {
 		block := decodeBlockBC5S(data[pos : pos+16])
 		storeBlock(out, width, height, x, y, &block)
+
 		pos += 16
 
 		x++
@@ -254,6 +264,7 @@ func encodeRangeBC7(rgba, out []byte, width, height, bx, start, end int, options
 		block := extractBlock(rgba, width, height, x, y)
 		b := encodeBlockBC7(block, options)
 		copy(out[pos:pos+16], b[:])
+
 		pos += 16
 
 		x++
@@ -273,6 +284,7 @@ func decodeRangeBC7(data, out []byte, width, height, bx, start, end int) {
 	for range end - start {
 		block := decodeBlockBC7(data[pos : pos+16])
 		storeBlock(out, width, height, x, y, &block)
+
 		pos += 16
 
 		x++
@@ -293,6 +305,7 @@ func encodeRangeBC1(rgba, out []byte, width, height, bx, start, end int, options
 		block := extractBlock(rgba, width, height, x, y)
 		b := encodeBlockBC1WithOptions(block, options)
 		copy(out[pos:pos+8], b[:])
+
 		pos += 8
 
 		x++
@@ -313,6 +326,7 @@ func encodeRangeBC2(rgba, out []byte, width, height, bx, start, end int, options
 		block := extractBlock(rgba, width, height, x, y)
 		b := encodeBlockBC2WithOptions(block, options)
 		copy(out[pos:pos+16], b[:])
+
 		pos += 16
 
 		x++
@@ -333,6 +347,7 @@ func encodeRangeBC3(rgba, out []byte, width, height, bx, start, end int, options
 		block := extractBlock(rgba, width, height, x, y)
 		b := encodeBlockBC3WithOptions(block, options)
 		copy(out[pos:pos+16], b[:])
+
 		pos += 16
 
 		x++
@@ -353,6 +368,7 @@ func encodeRangeBC4(rgba, out []byte, width, height, bx, start, end int, options
 		block := extractBlock(rgba, width, height, x, y)
 		b := encodeBlockBC4(block, options, bc4ChannelR)
 		copy(out[pos:pos+8], b[:])
+
 		pos += 8
 
 		x++
@@ -373,6 +389,7 @@ func encodeRangeBC5(rgba, out []byte, width, height, bx, start, end int, options
 		block := extractBlock(rgba, width, height, x, y)
 		b := encodeBlockBC5(block, options)
 		copy(out[pos:pos+16], b[:])
+
 		pos += 16
 
 		x++
@@ -393,6 +410,7 @@ func encodeRangeBC4S(rgba, out []byte, width, height, bx, start, end int, option
 		block := extractBlock(rgba, width, height, x, y)
 		b := encodeBlockBC4S(block, options, bc4ChannelR)
 		copy(out[pos:pos+8], b[:])
+
 		pos += 8
 
 		x++
@@ -413,6 +431,7 @@ func encodeRangeBC5S(rgba, out []byte, width, height, bx, start, end int, option
 		block := extractBlock(rgba, width, height, x, y)
 		b := encodeBlockBC5S(block, options)
 		copy(out[pos:pos+16], b[:])
+
 		pos += 16
 
 		x++

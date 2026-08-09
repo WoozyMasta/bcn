@@ -152,11 +152,12 @@ var goldenEncodeHashes = map[string]string{
 // goldenImage returns a deterministic 64x64 test image per scenario.
 func goldenImage(scenario string) []byte {
 	const w, h = 64, 64
+
 	rgba := make([]byte, w*h*4)
 	idx := 0
 
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			switch scenario {
 			case "opaque":
 				rgba[idx+0] = uint8((x*13 + y*7 + 11) & 0xFF)
@@ -177,6 +178,7 @@ func goldenImage(scenario string) []byte {
 				rgba[idx+2] = uint8((x*17 + y*5 + 71) & 0xFF)
 				rgba[idx+3] = uint8((x*5 + y*9 + 101) & 0xFF)
 			}
+
 			idx += 4
 		}
 	}
@@ -237,28 +239,35 @@ func goldenCases() []struct {
 
 func goldenHash(t *testing.T, format Format, scenario string, quality int) string {
 	t.Helper()
+
 	opts := &EncodeOptions{QualityLevel: quality, AlphaThreshold: 128, Workers: 1}
 
 	if format == FormatBC6HU || format == FormatBC6HS {
 		signed := format == FormatBC6HS
 		src := goldenHDRImage()
+
 		encoded, err := EncodeBC6HWithOptions(src, 64, 64, signed, opts)
 		if err != nil {
 			t.Fatalf("encode %s/q%d: %v", format, quality, err)
 		}
+
 		decoded, err := DecodeBC6H(encoded, 64, 64, signed)
 		if err != nil {
 			t.Fatalf("decode %s/q%d: %v", format, quality, err)
 		}
+
 		h := sha256.New()
 		h.Write(encoded)
+
 		for _, v := range decoded {
 			h.Write([]byte{byte(v), byte(v >> 8)})
 		}
+
 		return hex.EncodeToString(h.Sum(nil)[:8])
 	}
 
 	rgba := goldenImage(scenario)
+
 	encoded, err := encodeBlocksWithOptions(rgba, 64, 64, format, opts)
 	if err != nil {
 		t.Fatalf("encode %s/%s/q%d: %v", format, scenario, quality, err)
@@ -270,6 +279,7 @@ func goldenHash(t *testing.T, format Format, scenario string, quality int) strin
 	}
 
 	sum := sha256.Sum256(append(encoded, decoded...))
+
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -280,6 +290,7 @@ func TestGoldenEncodeOutput(t *testing.T) {
 		for _, c := range goldenCases() {
 			fmt.Printf("\t%q: %q,\n", c.name, goldenHash(t, c.format, c.scenario, c.quality))
 		}
+
 		t.Skip("printed golden hashes")
 	}
 
@@ -290,10 +301,13 @@ func TestGoldenEncodeOutput(t *testing.T) {
 	for _, c := range goldenCases() {
 		got := goldenHash(t, c.format, c.scenario, c.quality)
 		want, ok := goldenEncodeHashes[c.name]
+
 		if !ok {
 			t.Errorf("%s: no golden hash recorded", c.name)
+
 			continue
 		}
+
 		if got != want {
 			t.Errorf("%s: output hash %s, want %s", c.name, got, want)
 		}

@@ -7,7 +7,7 @@ package bcn
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"fmt"
+	"encoding/hex"
 	"os"
 	"testing"
 )
@@ -32,10 +32,12 @@ var parityPublicCases = []parityPublicCase{
 
 func parityFile(t *testing.T, name string) []byte {
 	t.Helper()
+
 	b, err := os.ReadFile(parityDir + name)
 	if err != nil {
 		t.Fatalf("read %s: %v", name, err)
 	}
+
 	return b
 }
 
@@ -43,9 +45,11 @@ func parityFile(t *testing.T, name string) []byte {
 // formats permit a one-unit component difference from interpolation rounding.
 func parityBytes(t *testing.T, format string, block, got, want []byte, index int, maxDelta byte) {
 	t.Helper()
+
 	if len(got) != len(want) {
 		t.Fatalf("%s block %d: len %d, want %d", format, index, len(got), len(want))
 	}
+
 	for i := range want {
 		delta := byteDelta(got[i], want[i])
 		if delta > maxDelta {
@@ -60,15 +64,18 @@ func byteDelta(a, b byte) byte {
 	if a > b {
 		return a - b
 	}
+
 	return b - a
 }
 
 func parityRGBA(t *testing.T, format string, blockSize int, maxDelta byte, decode func([]byte) [64]byte) {
 	t.Helper()
+
 	blocks, want := parityFile(t, format+".blocks"), parityFile(t, format+".rgba")
 	if len(blocks)%blockSize != 0 || len(want) != len(blocks)/blockSize*64 {
 		t.Fatalf("%s: malformed fixture", format)
 	}
+
 	for i := 0; i < len(blocks)/blockSize; i++ {
 		block := blocks[i*blockSize : (i+1)*blockSize]
 		got := decode(block)
@@ -108,14 +115,18 @@ func TestDecodeParityPublicAPIGolden(t *testing.T) {
 		"BC5": "10506f5ce2923d2ae7347095785eea143a53c19c2aedb6841f9f0fc183443e91",
 		"BC7": "7aa54064f8dab017e054610ce826bb66437059b24f1708ddb0740972aaecc07f",
 	}
+
 	for _, tc := range parityPublicCases {
 		got := decodeParityPublic(t, tc)
 		sum := sha256.Sum256(got)
-		actual := fmt.Sprintf("%x", sum)
+		actual := hex.EncodeToString(sum[:])
+
 		if os.Getenv("BCN_GOLDEN_PRINT") != "" {
 			t.Logf("%q: %q,", tc.name, actual)
+
 			continue
 		}
+
 		if want := expected[tc.name]; actual != want {
 			t.Errorf("%s: SHA-256 %s, want %s", tc.name, actual, want)
 		}
@@ -124,39 +135,49 @@ func TestDecodeParityPublicAPIGolden(t *testing.T) {
 
 func decodeParityPublic(t *testing.T, tc parityPublicCase) []byte {
 	t.Helper()
+
 	prefix := "bc" + tc.name[2:]
 	blocks := parityFile(t, prefix+".blocks")
 	blockCount := len(blocks) / tc.blockSize
+
 	got, err := decodeBlocksWithOptions(
 		blocks, 4, blockCount*4, tc.format, &DecodeOptions{Workers: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return got
 }
 
 func parityPublicExpected(t *testing.T, format Format, prefix string, blockCount int) []byte {
 	t.Helper()
+
 	switch format {
 	case FormatBC4:
 		values := parityFile(t, prefix+".r")
 		out := make([]byte, blockCount*64)
+
 		for i, value := range values {
 			out[i*4] = value
 			out[i*4+1] = value
 			out[i*4+2] = value
 			out[i*4+3] = 255
 		}
+
 		return out
+
 	case FormatBC5:
 		values := parityFile(t, prefix+".rg")
 		out := make([]byte, blockCount*64)
+
 		for i := 0; i < len(values)/2; i++ {
 			out[i*4] = values[i*2]
 			out[i*4+1] = values[i*2+1]
 			out[i*4+3] = 255
 		}
+
 		return out
+
 	default:
 		return parityFile(t, prefix+".rgba")
 	}
@@ -167,6 +188,7 @@ func parityBC4(t *testing.T) {
 	if len(blocks)%8 != 0 || len(want) != len(blocks)/8*16 {
 		t.Fatal("BC4: malformed fixture")
 	}
+
 	for i := 0; i < len(blocks)/8; i++ {
 		block := blocks[i*8 : (i+1)*8]
 		got := decodeBlockBC4(block)
@@ -179,11 +201,14 @@ func parityBC5(t *testing.T) {
 	if len(blocks)%16 != 0 || len(want) != len(blocks)/16*32 {
 		t.Fatal("BC5: malformed fixture")
 	}
+
 	for i := 0; i < len(blocks)/16; i++ {
 		block := blocks[i*16 : (i+1)*16]
 		got := decodeBlockBC5(block)
+
 		for pixel := range 16 {
 			parityBytes(t, "BC5", block, got[pixel*4:pixel*4+2], want[i*32+pixel*2:i*32+pixel*2+2], i, 1)
+
 			if got[pixel*4+2] != 0 || got[pixel*4+3] != 255 {
 				t.Fatalf("BC5 block %d pixel %d: invalid B/A", i, pixel)
 			}
@@ -196,9 +221,11 @@ func parityBC6H(t *testing.T, fixture string, signed bool) {
 	if len(blocks)%16 != 0 || len(want) != len(blocks)/16*96 {
 		t.Fatalf("BC6H: malformed fixture %s", fixture)
 	}
+
 	for i := 0; i < len(blocks)/16; i++ {
 		block := blocks[i*16 : (i+1)*16]
 		got := decodeBlockBC6H(block, signed)
+
 		for component, value := range got {
 			expected := binary.LittleEndian.Uint16(want[(i*48+component)*2:])
 			if value != expected {

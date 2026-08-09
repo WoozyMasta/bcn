@@ -12,6 +12,7 @@ func bc1ColorEndpoints(block [16]rgba8, opts EncodeOptions) (uint16, uint16) {
 	settings := qualitySettingsForOpts(opts)
 
 	var c0, c1 uint16
+
 	if settings.usePCA {
 		c0, c1 = bc1EndpointsPCA(block)
 	} else {
@@ -19,7 +20,17 @@ func bc1ColorEndpoints(block [16]rgba8, opts EncodeOptions) (uint16, uint16) {
 	}
 
 	if settings.colorTries > 0 || settings.lsqIters > 0 {
-		c0, c1 = bc1Refine(block, c0, c1, false, opts.AlphaThreshold, settings.colorStep, settings.colorTries, settings.lsqIters, w)
+		c0, c1 = bc1Refine(
+			block,
+			c0,
+			c1,
+			false,
+			opts.AlphaThreshold,
+			settings.colorStep,
+			settings.colorTries,
+			settings.lsqIters,
+			w,
+		)
 	}
 
 	return c0, c1
@@ -37,11 +48,13 @@ func dot3(a, b [3]float64) float64 {
 // pcaMinMax approximates principal-axis color extremes for better endpoint initialization.
 func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 	var sumR, sumG, sumB int
+
 	for _, px := range block {
 		sumR += int(px.r)
 		sumG += int(px.g)
 		sumB += int(px.b)
 	}
+
 	mean := [3]float64{
 		float64(sumR) / 16.0,
 		float64(sumG) / 16.0,
@@ -51,6 +64,7 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 	// Calculate the covariance matrix. Accumulated products are wrapped in
 	// explicit float64 conversions for the same FMA-free guarantee as dot3.
 	var cov [3][3]float64
+
 	for _, px := range block {
 		r := float64(px.r) - mean[0]
 		g := float64(px.g) - mean[1]
@@ -62,6 +76,7 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 		cov[1][2] += float64(g * b)
 		cov[2][2] += float64(b * b)
 	}
+
 	cov[1][0] = cov[0][1]
 	cov[2][0] = cov[0][2]
 	cov[2][1] = cov[1][2]
@@ -74,6 +89,7 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 		z := dot3(cov[2], axis)
 		v := [3]float64{x, y, z}
 		axisLen := math.Sqrt(dot3(v, v))
+
 		if axisLen < 1e-5 {
 			break
 		}
@@ -81,9 +97,11 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 		nx := x / axisLen
 		ny := y / axisLen
 		nz := z / axisLen
+
 		if nx == axis[0] && ny == axis[1] && nz == axis[2] {
 			break
 		}
+
 		axis[0] = nx
 		axis[1] = ny
 		axis[2] = nz
@@ -105,6 +123,7 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 			minC = px
 			maxC = px
 			hasExtremes = true
+
 			continue
 		}
 
@@ -112,6 +131,7 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 			minDot = dot
 			minC = px
 		}
+
 		if dot > maxDot {
 			maxDot = dot
 			maxC = px
@@ -149,7 +169,7 @@ func vary565Into(c uint16, step int, out *[125]uint16) int {
 					continue
 				}
 
-				// #nosec G115 -- rr/gg/bb are range-checked.
+				// #nosec G115 // rr/gg/bb are range-checked.
 				v := uint16((rr << 11) | (gg << 5) | bb)
 				out[n] = v
 				n++

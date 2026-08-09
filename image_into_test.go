@@ -24,6 +24,7 @@ func intoGradient(w, h int) *image.NRGBA {
 			})
 		}
 	}
+
 	return img
 }
 
@@ -42,9 +43,11 @@ func TestEncodeImageIntoMatches(t *testing.T) {
 		if err != nil {
 			t.Fatalf("EncodeImageInto(%v): %v", format, err)
 		}
+
 		if gw != w || gh != h {
 			t.Fatalf("dims %dx%d != %dx%d", gw, gh, w, h)
 		}
+
 		if !bytes.Equal(got, want) {
 			t.Fatalf("format %v: EncodeImageInto output differs from EncodeImageWithOptions", format)
 		}
@@ -59,12 +62,14 @@ func TestEncodeImageIntoReusesBuffer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	wantCap := cap(buf)
 
 	got, _, _, err := EncodeImageInto(buf, small, FormatBC3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if cap(got) != wantCap {
 		t.Fatalf("expected buffer reuse, cap %d != %d", cap(got), wantCap)
 	}
@@ -73,6 +78,7 @@ func TestEncodeImageIntoReusesBuffer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !bytes.Equal(got, want) {
 		t.Fatal("reused encode output differs from EncodeImageWithOptions")
 	}
@@ -80,6 +86,7 @@ func TestEncodeImageIntoReusesBuffer(t *testing.T) {
 
 func TestDecodeImageIntoMatchesAndReuses(t *testing.T) {
 	img := intoGradient(32, 24)
+
 	data, w, h, err := EncodeImageWithOptions(img, FormatBC3, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -89,26 +96,31 @@ func TestDecodeImageIntoMatchesAndReuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	got, err := DecodeImageInto(nil, data, w, h, FormatBC3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !bytes.Equal(got.Pix, want.Pix) {
 		t.Fatal("DecodeImageInto output differs from DecodeImageWithOptions")
 	}
 
 	// Reuse the larger image's Pix for a smaller decode: no reallocation expected.
 	small := intoGradient(8, 8)
+
 	sdata, sw, sh, err := EncodeImageWithOptions(small, FormatBC3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	wantCap := cap(got.Pix)
 
 	got2, err := DecodeImageInto(got, sdata, sw, sh, FormatBC3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if cap(got2.Pix) != wantCap {
 		t.Fatalf("expected Pix reuse, cap %d != %d", cap(got2.Pix), wantCap)
 	}
@@ -117,6 +129,7 @@ func TestDecodeImageIntoMatchesAndReuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !bytes.Equal(got2.Pix, swant.Pix) {
 		t.Fatal("reused decode output differs from DecodeImageWithOptions")
 	}
@@ -131,10 +144,12 @@ func TestGenerateMipmapsIntoMatches(t *testing.T) {
 	if len(got) != len(want) {
 		t.Fatalf("len %d != %d", len(got), len(want))
 	}
+
 	for i := range want {
 		if got[i].Rect != want[i].Rect {
 			t.Fatalf("level %d rect %v != %v", i, got[i].Rect, want[i].Rect)
 		}
+
 		if !bytes.Equal(got[i].Pix, want[i].Pix) {
 			t.Fatalf("level %d pixels differ", i)
 		}
@@ -144,18 +159,22 @@ func TestGenerateMipmapsIntoMatches(t *testing.T) {
 func TestGenerateMipmapsIntoReuses(t *testing.T) {
 	big := intoGradient(64, 64)
 	pool := GenerateMipmapsInto(nil, big, 0, false)
+
 	if len(pool) < 2 {
 		t.Fatalf("expected multiple mips, got %d", len(pool))
 	}
+
 	level1 := pool[1]
 	level1Cap := cap(level1.Pix)
 
 	// Reuse for a smaller image: the level-1 struct and Pix buffer must be reused.
 	small := intoGradient(32, 32)
 	got := GenerateMipmapsInto(pool, small, 0, false)
+
 	if got[1] != level1 {
 		t.Fatal("expected level-1 NRGBA struct to be reused")
 	}
+
 	if cap(got[1].Pix) != level1Cap {
 		t.Fatalf("expected Pix reuse, cap %d != %d", cap(got[1].Pix), level1Cap)
 	}
@@ -164,6 +183,7 @@ func TestGenerateMipmapsIntoReuses(t *testing.T) {
 	if len(got) != len(want) {
 		t.Fatalf("len %d != %d", len(got), len(want))
 	}
+
 	for i := range want {
 		if !bytes.Equal(got[i].Pix, want[i].Pix) {
 			t.Fatalf("reused level %d pixels differ", i)

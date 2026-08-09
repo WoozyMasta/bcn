@@ -12,6 +12,7 @@ import (
 // ReadDDSHeader reads DDS magic + header.
 func ReadDDSHeader(r io.Reader) (*DDSHeader, error) {
 	var magic uint32
+
 	if err := binary.Read(r, binary.LittleEndian, &magic); err != nil {
 		return nil, err
 	}
@@ -21,6 +22,7 @@ func ReadDDSHeader(r io.Reader) (*DDSHeader, error) {
 	}
 
 	var h DDSHeader
+
 	if err := binary.Read(r, binary.LittleEndian, &h); err != nil {
 		return nil, err
 	}
@@ -47,6 +49,7 @@ func ReadDDSHeaderDX10(r io.Reader, h *DDSHeader) (*DDSHeaderDX10, error) {
 	}
 
 	var dx10 DDSHeaderDX10
+
 	if err := binary.Read(r, binary.LittleEndian, &dx10); err != nil {
 		return nil, err
 	}

@@ -42,6 +42,7 @@ func TestHalfKnownValues(t *testing.T) {
 		if got != tc.bits {
 			t.Errorf("float32ToFloat16(%v): got 0x%04x, want 0x%04x", tc.f32, got, tc.bits)
 		}
+
 		back := float16ToFloat32(tc.bits)
 		if math.Float32bits(back) != math.Float32bits(tc.f32) {
 			t.Errorf("float16ToFloat32(0x%04x): got %v (0x%08x), want %v (0x%08x)",
@@ -56,6 +57,7 @@ func TestHalfSpecialCases(t *testing.T) {
 	if infBits != 0x7c00 {
 		t.Errorf("+Inf: got 0x%04x, want 0x7c00", infBits)
 	}
+
 	if !math.IsInf(float64(float16ToFloat32(0x7c00)), 1) {
 		t.Error("float16ToFloat32(0x7c00) should be +Inf")
 	}
@@ -65,6 +67,7 @@ func TestHalfSpecialCases(t *testing.T) {
 	if ninfBits != 0xfc00 {
 		t.Errorf("-Inf: got 0x%04x, want 0xfc00", ninfBits)
 	}
+
 	if !math.IsInf(float64(float16ToFloat32(0xfc00)), -1) {
 		t.Error("float16ToFloat32(0xfc00) should be -Inf")
 	}
@@ -74,6 +77,7 @@ func TestHalfSpecialCases(t *testing.T) {
 	if nanHalf&0x7c00 != 0x7c00 || nanHalf&0x03ff == 0 {
 		t.Errorf("NaN half: got 0x%04x, expected exponent=0x1f and non-zero mantissa", nanHalf)
 	}
+
 	if !math.IsNaN(float64(float16ToFloat32(nanHalf))) {
 		t.Error("float16ToFloat32 of NaN half should be NaN")
 	}
@@ -106,6 +110,7 @@ func TestHalfRoundTrip(t *testing.T) {
 		} else if back != h {
 			t.Errorf("round-trip failed: 0x%04x -> %v -> 0x%04x", h, f, back)
 		}
+
 		if h == 0xffff {
 			break
 		}
@@ -156,6 +161,7 @@ func FuzzDecodeBC6HNoPanic(f *testing.F) {
 		if len(b) != 16 {
 			return
 		}
+
 		_ = decodeBlockBC6H(b, false)
 		_ = decodeBlockBC6H(b, true)
 	})
@@ -175,6 +181,7 @@ func TestDecodeBC6HFromFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDDS: %v", err)
 	}
+
 	if dds.Format != FormatBC6HS {
 		t.Fatalf("expected FormatBC6HS, got %v", dds.Format)
 	}
@@ -186,6 +193,7 @@ func TestDecodeBC6HFromFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeBC6H: %v", err)
 	}
+
 	if len(pixels) != w*h*3 {
 		t.Fatalf("pixel length: got %d, want %d", len(pixels), w*h*3)
 	}
@@ -193,23 +201,30 @@ func TestDecodeBC6HFromFile(t *testing.T) {
 	// Verify no NaN half-float values in the output (sign-magnitude half, signed mode).
 	// For signed BC6H, values use sign-magnitude layout; NaN would be 0x7c01..0x7ffe.
 	nanCount := 0
+
 	for _, v := range pixels {
 		exp := (v >> 10) & 0x1f
 		mant := v & 0x3ff
+
 		if exp == 0x1f && mant != 0 {
 			nanCount++
 		}
 	}
+
 	if nanCount > 0 {
 		t.Errorf("decoded %d NaN half-float values (unexpected for a valid HDR image)", nanCount)
 	}
 
 	hash := fnv.New64a()
+
 	var rawHalf [2]byte
+
 	for _, pixel := range pixels {
 		binary.LittleEndian.PutUint16(rawHalf[:], pixel)
+
 		_, _ = hash.Write(rawHalf[:])
 	}
+
 	if got := hash.Sum64(); got != bc6hSignedDDSDecodedFNV64a {
 		t.Errorf("decoded pixel hash: got %016x, want %016x", got, bc6hSignedDDSDecodedFNV64a)
 	}
@@ -230,6 +245,7 @@ func TestDDSBC6HRoundTrip(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
+
 	if err := dds.Write(&buf); err != nil {
 		t.Fatalf("DDS.Write: %v", err)
 	}
@@ -242,12 +258,15 @@ func TestDDSBC6HRoundTrip(t *testing.T) {
 	if dds2.Format != dds.Format {
 		t.Fatalf("format mismatch: got %v, want %v", dds2.Format, dds.Format)
 	}
+
 	if dds2.Width != dds.Width || dds2.Height != dds.Height {
 		t.Fatalf("dimension mismatch: got %dx%d, want %dx%d", dds2.Width, dds2.Height, dds.Width, dds.Height)
 	}
+
 	if len(dds2.Faces) != len(dds.Faces) || len(dds2.Faces[0].Mipmaps) != len(dds.Faces[0].Mipmaps) {
 		t.Fatalf("face/mip count mismatch")
 	}
+
 	if !bytes.Equal(dds2.Faces[0].Mipmaps[0], dds.Faces[0].Mipmaps[0]) {
 		t.Fatal("mip0 block bytes differ after DDS round-trip")
 	}
@@ -257,30 +276,38 @@ func TestDDSBC6HRoundTrip(t *testing.T) {
 // in the encoder's sign-aware finishUnquantize error domain.
 func bc6hMSE(a, b []uint16, signed bool) float64 {
 	var sum float64
+
 	for i := range a {
 		da := float64(bc6hHalfErrorValue(a[i], signed) - bc6hHalfErrorValue(b[i], signed))
 		sum += da * da
 	}
+
 	return sum / float64(len(a))
 }
 
 func TestEncodeBC6HNoPanic(t *testing.T) {
 	rng := rand.New(rand.NewPCG(0xBC6, 42))
+
 	const w, h = 64, 64
+
 	src := make([]uint16, w*h*3)
+
 	for i := range src {
 		// generate valid half-float unsigned values (no NaN/Inf)
 		exp := uint16(rng.IntN(30)+1) << 10
 		man := uint16(rng.IntN(1024))
 		src[i] = exp | man
 	}
+
 	for _, signed := range []bool{false, true} {
 		for _, q := range []int{1, 6, 9} {
 			opts := &EncodeOptions{QualityLevel: q}
+
 			out, err := EncodeBC6HWithOptions(src, w, h, signed, opts)
 			if err != nil {
 				t.Fatalf("signed=%v q=%d: %v", signed, q, err)
 			}
+
 			if len(out) != (w/4)*(h/4)*16 {
 				t.Fatalf("signed=%v q=%d: unexpected output length %d", signed, q, len(out))
 			}
@@ -291,8 +318,10 @@ func TestEncodeBC6HNoPanic(t *testing.T) {
 func TestEncodeBC6HRoundTrip(t *testing.T) {
 	// Solid-color block: encoder must reproduce the value exactly (MSE=0).
 	const w, h = 4, 4
+
 	solidColor := uint16(0x3C00) // 1.0 in float16
 	src := make([]uint16, w*h*3)
+
 	for i := range src {
 		src[i] = solidColor
 	}
@@ -301,15 +330,19 @@ func TestEncodeBC6HRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
+
 	decoded, err := DecodeBC6H(compressed, w, h, false)
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
+
 	if len(decoded) != len(src) {
 		t.Fatalf("length mismatch: got %d, want %d", len(decoded), len(src))
 	}
+
 	mse := bc6hMSE(src, decoded, false)
 	t.Logf("BC6HU 4x4 solid: MSE=%.2f", mse)
+
 	// Solid-color block: quantize/unquantize may introduce <= 1 ULP error per channel.
 	if mse > 4 {
 		t.Errorf("solid-color MSE %.2f exceeds 4 (more than 2 ULP per channel)", mse)
@@ -318,31 +351,41 @@ func TestEncodeBC6HRoundTrip(t *testing.T) {
 	// Random block smoke test: just verify encode/decode roundtrip does not diverge catastrophically.
 	// MSE floor is set at 80% of max possible error for uniform-random data (full half range).
 	const w2, h2 = 8, 8
+
 	rng := rand.New(rand.NewPCG(0xC0FFEE, 7))
 	src2 := make([]uint16, w2*h2*3)
+
 	for i := range src2 {
 		src2[i] = uint16(rng.IntN(0x7C00))
 	}
+
 	comp2, err := EncodeBC6H(src2, w2, h2, false)
 	if err != nil {
 		t.Fatalf("encode random: %v", err)
 	}
+
 	dec2, err := DecodeBC6H(comp2, w2, h2, false)
 	if err != nil {
 		t.Fatalf("decode random: %v", err)
 	}
+
 	mse2 := bc6hMSE(src2, dec2, false)
+
 	const maxMSE = 2e8 // sanity floor: catastrophic failure if exceeded
+
 	if mse2 > maxMSE {
 		t.Errorf("random MSE %.0f exceeds sanity floor %.0f", mse2, maxMSE)
 	}
+
 	t.Logf("BC6HU 8x8 random: MSE=%.2f", mse2)
 }
 
 func TestEncodeBC6HSignedRoundTrip(t *testing.T) {
 	const w, h = 8, 8
+
 	src := make([]uint16, w*h*3)
 	rng := rand.New(rand.NewPCG(0xDEAD, 13))
+
 	for i := range src {
 		// Signed half-float values in [-8, 8) with both signs represented.
 		src[i] = uint16(0x3C00 + rng.IntN(0x1C00))
@@ -355,10 +398,12 @@ func TestEncodeBC6HSignedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
+
 	decoded, err := DecodeBC6H(compressed, w, h, true)
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
+
 	mse := bc6hMSE(src, decoded, true)
 	t.Logf("BC6HS 8x8 signed random: MSE=%.2f", mse)
 }
@@ -374,8 +419,10 @@ func TestBC6HSignedBlockErrorIncludesSign(t *testing.T) {
 
 func TestKTXRoundTripBC6H(t *testing.T) {
 	const w, h = 8, 8
+
 	rng := rand.New(rand.NewPCG(0x4B5458, 99))
 	src := make([]uint16, w*h*3)
+
 	for i := range src {
 		src[i] = uint16(rng.IntN(0x7C00))
 	}
@@ -393,6 +440,7 @@ func TestKTXRoundTripBC6H(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
+
 	if err := ktx.Write(&buf); err != nil {
 		t.Fatalf("KTX write: %v", err)
 	}
@@ -405,6 +453,7 @@ func TestKTXRoundTripBC6H(t *testing.T) {
 	if ktx2.Format != FormatBC6HU {
 		t.Fatalf("format mismatch: got %v", ktx2.Format)
 	}
+
 	if !bytes.Equal(ktx2.Faces[0].Mipmaps[0], compressed) {
 		t.Fatal("KTX block bytes differ after round-trip")
 	}
@@ -412,8 +461,10 @@ func TestKTXRoundTripBC6H(t *testing.T) {
 
 func TestEncodeBC6HFloat32RoundTrip(t *testing.T) {
 	const w, h = 8, 8
+
 	rng := rand.New(rand.NewPCG(0xF32, 5))
 	src := make([]float32, w*h*3)
+
 	for i := range src {
 		src[i] = float32(rng.Float64() * 10.0) // HDR values [0, 10)
 	}
@@ -422,6 +473,7 @@ func TestEncodeBC6HFloat32RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EncodeBC6HFloat32: %v", err)
 	}
+
 	if len(out) != (w/4)*(h/4)*16 {
 		t.Fatalf("unexpected output length %d", len(out))
 	}
@@ -430,6 +482,7 @@ func TestEncodeBC6HFloat32RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
+
 	if len(decoded) != len(src) {
 		t.Fatalf("decoded length mismatch")
 	}
@@ -439,7 +492,9 @@ func TestEncodeBC6HFloat32RoundTrip(t *testing.T) {
 // The image covers both SDR (exp<=15) and HDR (exp 16-24) values to exercise all encoder paths.
 func goldenHDRImage() []uint16 {
 	const w, h = 64, 64
+
 	out := make([]uint16, w*h*3)
+
 	for y := range h {
 		for x := range w {
 			// R: gradient 0..1 across x, SDR range
@@ -451,12 +506,14 @@ func goldenHDRImage() []uint16 {
 			if (x/8+y/8)%2 == 0 {
 				b = 8.0
 			}
+
 			off := (y*w + x) * 3
 			out[off+0] = float32ToFloat16(r)
 			out[off+1] = float32ToFloat16(g)
 			out[off+2] = float32ToFloat16(b)
 		}
 	}
+
 	return out
 }
 
@@ -466,7 +523,9 @@ func bc6hPSNR(a, b []uint16, signed bool) float64 {
 	if mse == 0 {
 		return math.Inf(1)
 	}
+
 	const peak = float64(0x7FFF)
+
 	return 10 * math.Log10(peak*peak/mse)
 }
 
@@ -474,17 +533,21 @@ func bc6hPSNR(a, b []uint16, signed bool) float64 {
 // options produces byte-for-byte identical output (no randomness in the encoder path).
 func TestEncodeBC6HDeterminism(t *testing.T) {
 	src := goldenHDRImage()
+
 	for _, signed := range []bool{false, true} {
 		for _, q := range []int{1, 4, 9} {
 			opts := &EncodeOptions{QualityLevel: q, Workers: 1}
+
 			enc1, err := EncodeBC6HWithOptions(src, 64, 64, signed, opts)
 			if err != nil {
 				t.Fatalf("signed=%v q=%d first encode: %v", signed, q, err)
 			}
+
 			enc2, err := EncodeBC6HWithOptions(src, 64, 64, signed, opts)
 			if err != nil {
 				t.Fatalf("signed=%v q=%d second encode: %v", signed, q, err)
 			}
+
 			if !bytes.Equal(enc1, enc2) {
 				t.Errorf("signed=%v q=%d: encode is not deterministic", signed, q)
 			}

@@ -38,6 +38,7 @@ func EncodeImageInto(dst []byte, img image.Image, format Format, opts *EncodeOpt
 	if err != nil {
 		return nil, 0, 0, err
 	}
+
 	if cap(dst) < n {
 		dst = make([]byte, n)
 	} else {
@@ -98,13 +99,21 @@ func DecodeImageWithOptions(data []byte, width, height int, format Format, opts 
 // the existing buffer is reused (no allocation); otherwise a new image is allocated.
 // Pass the returned image back on the next call
 // to reuse its buffer across decodes of varying sizes.
-func DecodeImageInto(dst *image.NRGBA, data []byte, width, height int, format Format, opts *DecodeOptions) (*image.NRGBA, error) {
+func DecodeImageInto(
+	dst *image.NRGBA,
+	data []byte,
+	width, height int,
+	format Format,
+	opts *DecodeOptions,
+) (*image.NRGBA, error) {
 	if width <= 0 || height <= 0 {
 		return nil, ErrInvalidDimensions
 	}
 
 	need := width * height * 4
+
 	var pix []byte
+
 	if dst != nil && cap(dst.Pix) >= need {
 		pix = dst.Pix[:need]
 	} else {

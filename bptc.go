@@ -27,7 +27,7 @@ func newBPTCReader(b []byte) bptcReader {
 // read pops the low n bits (1..32) and advances the window. n must be >= 1.
 func (r *bptcReader) read(n int) uint32 {
 	mask := uint64(1)<<uint(n) - 1
-	// #nosec G115 -- n <= 8 in BPTC, so the masked value always fits uint32.
+	// #nosec G115 // n <= 8 in BPTC, so the masked value always fits uint32.
 	bits := uint32(r.lo & mask)
 	r.lo = (r.lo >> uint(n)) | (r.hi&mask)<<uint(64-n)
 	r.hi >>= uint(n)
@@ -43,7 +43,7 @@ func (r *bptcReader) readBit() uint32 {
 // readN pops n bits as int32, for the endpoint/index fields.
 // BPTC fields are at most 8 bits, so the value always fits.
 func (r *bptcReader) readN(n int) int32 {
-	// #nosec G115 -- n <= 8 in BPTC, so the value always fits int32.
+	// #nosec G115 // n <= 8 in BPTC, so the value always fits int32.
 	return int32(r.read(n))
 }
 
@@ -65,6 +65,7 @@ func (w *bptcWriter) put(v uint32, n int) {
 
 	if pos >= 64 {
 		w.hi |= val << uint(pos-64)
+
 		return
 	}
 
@@ -78,8 +79,10 @@ func (w *bptcWriter) put(v uint32, n int) {
 // bytes returns the packed 16-byte block.
 func (w *bptcWriter) bytes() [16]byte {
 	var b [16]byte
+
 	binary.LittleEndian.PutUint64(b[0:8], w.lo)
 	binary.LittleEndian.PutUint64(b[8:16], w.hi)
+
 	return b
 }
 
@@ -105,6 +108,6 @@ const bc7ModeHasPBits = 0b11001011
 // With 8-bit endpoints and weights in [0,64] the result is always in [0,255].
 func bc7Interpolate(a, b int32, weights []int32, index int) uint8 {
 	w := weights[index]
-	// #nosec G115 -- result is in [0,255] for 8-bit endpoints.
+	// #nosec G115 // result is in [0,255] for 8-bit endpoints.
 	return uint8((a*(64-w) + b*w + 32) >> 6)
 }

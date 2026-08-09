@@ -92,52 +92,76 @@ func (f Format) String() string {
 	switch f {
 	case FormatBC1:
 		return "BC1"
+
 	case FormatBC2:
 		return "BC2"
+
 	case FormatBC3:
 		return "BC3"
+
 	case FormatBC4:
 		return "BC4"
+
 	case FormatBC5:
 		return "BC5"
+
 	case FormatBC7:
 		return "BC7"
+
 	case FormatBC6HU:
 		return "BC6HU"
+
 	case FormatBC6HS:
 		return "BC6HS"
+
 	case FormatBC4S:
 		return "BC4S"
+
 	case FormatBC5S:
 		return "BC5S"
+
 	case FormatRGBA8:
 		return "RGBA8"
+
 	case FormatBGRA8:
 		return "BGRA8"
+
 	case FormatBGRX8:
 		return "BGRX8"
+
 	case FormatR8:
 		return "R8"
+
 	case FormatRG8:
 		return "RG8"
+
 	case FormatRGB10A2:
 		return "RGB10A2"
+
 	case FormatR8S:
 		return "R8S"
+
 	case FormatRG8S:
 		return "RG8S"
+
 	case FormatA8:
 		return "A8"
+
 	case FormatRGB565:
 		return "RGB565"
+
 	case FormatRGBA5551:
 		return "RGBA5551"
+
 	case FormatRGBA4444:
 		return "RGBA4444"
+
 	case FormatRGB8:
 		return "RGB8"
+
 	case FormatBGR8:
 		return "BGR8"
+
 	default:
 		return "Unknown"
 	}
@@ -148,24 +172,34 @@ func (f Format) blockSize() int {
 	switch f {
 	case FormatBC1:
 		return 8
+
 	case FormatBC2, FormatBC3:
 		return 16
+
 	case FormatBC4, FormatBC4S:
 		return 8
+
 	case FormatBC5, FormatBC5S:
 		return 16
+
 	case FormatBC7, FormatBC6HU, FormatBC6HS:
 		return 16
+
 	case FormatRGBA8, FormatBGRA8, FormatBGRX8, FormatRGB10A2:
 		return 4
+
 	case FormatR8, FormatR8S, FormatA8:
 		return 1
+
 	case FormatRG8, FormatRG8S:
 		return 2
+
 	case FormatRGB565, FormatRGBA5551, FormatRGBA4444:
 		return 2
+
 	case FormatRGB8, FormatBGR8:
 		return 3
+
 	default:
 		return 0
 	}
@@ -174,8 +208,18 @@ func (f Format) blockSize() int {
 // isCompressed reports whether the format uses BCn block compression.
 func (f Format) isCompressed() bool {
 	switch f {
-	case FormatBC1, FormatBC2, FormatBC3, FormatBC4, FormatBC5, FormatBC4S, FormatBC5S, FormatBC7, FormatBC6HU, FormatBC6HS:
+	case FormatBC1,
+		FormatBC2,
+		FormatBC3,
+		FormatBC4,
+		FormatBC5,
+		FormatBC4S,
+		FormatBC5S,
+		FormatBC7,
+		FormatBC6HU,
+		FormatBC6HS:
 		return true
+
 	default:
 		return false
 	}

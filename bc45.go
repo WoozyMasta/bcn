@@ -95,6 +95,7 @@ func encodeBlockBC4(block [16]rgba8, opts EncodeOptions, channel bc4Channel) [8]
 	}
 
 	settings := qualitySettingsForOpts(opts)
+
 	return encodeAlphaBlock(alpha, settings.alphaTries, settings.lsqIters)
 }
 
@@ -106,8 +107,10 @@ func decodeBlockBC4(data []byte) [16]uint8 {
 // encodeBlockBC5 encodes BC5 as two BC4 blocks (R then G).
 func encodeBlockBC5(block [16]rgba8, opts EncodeOptions) [16]byte {
 	var out [16]byte
+
 	red := encodeBlockBC4(block, opts, bc4ChannelR)
 	green := encodeBlockBC4(block, opts, bc4ChannelG)
+
 	copy(out[0:8], red[:])
 	copy(out[8:16], green[:])
 
@@ -119,7 +122,9 @@ func encodeBlockBC5(block [16]rgba8, opts EncodeOptions) [16]byte {
 func decodeBlockBC5(data []byte) [64]byte {
 	red := decodeAlphaBlock(data[0:8])
 	green := decodeAlphaBlock(data[8:16])
+
 	var out [64]byte
+
 	for i := range 16 {
 		out[i*4+0] = red[i]
 		out[i*4+1] = green[i]
@@ -138,6 +143,7 @@ func encodeAlphaBlock(alpha [16]uint8, alphaTries, lsqIters int) [8]byte {
 		if alpha[i] < minA {
 			minA = alpha[i]
 		}
+
 		if alpha[i] > maxA {
 			maxA = alpha[i]
 		}
@@ -151,6 +157,7 @@ func encodeAlphaBlock(alpha [16]uint8, alphaTries, lsqIters int) [8]byte {
 			a1 = 1
 		}
 	}
+
 	bestA0, bestA1 := a0, a1
 	bestErr := alphaBlockError(alpha, bestA0, bestA1, 1<<62)
 
@@ -162,6 +169,7 @@ func encodeAlphaBlock(alpha [16]uint8, alphaTries, lsqIters int) [8]byte {
 			cand0 := clampU8(int(a0) + (i%3-1)*step)
 			cand1 := clampU8(int(a1) + ((i/3)%3-1)*step)
 			err := alphaBlockError(alpha, cand0, cand1, bestErr)
+
 			if err < bestErr {
 				bestErr = err
 				bestA0 = cand0
@@ -177,6 +185,7 @@ func encodeAlphaBlock(alpha [16]uint8, alphaTries, lsqIters int) [8]byte {
 	idx := packAlphaIndices(bestA0, bestA1, &alpha)
 
 	var out [8]byte
+
 	out[0] = bestA0
 	out[1] = bestA1
 	putAlphaIndices(out[2:8], idx)
@@ -188,6 +197,7 @@ func encodeAlphaBlock(alpha [16]uint8, alphaTries, lsqIters int) [8]byte {
 // as 6 little-endian bytes into dst (which must have length >= 6).
 func putAlphaIndices(dst []byte, idx uint64) {
 	var tmp [8]byte
+
 	binary.LittleEndian.PutUint64(tmp[:], idx)
 	copy(dst[:6], tmp[:6])
 }
@@ -201,10 +211,13 @@ func packAlphaIndices(a0, a1 uint8, alpha *[16]uint8) uint64 {
 	}
 
 	palette := bc3AlphaPalette(a0, a1)
+
 	var idx uint64
+
 	for i := 15; i >= 0; i-- {
 		best := bestAlphaIndex(&palette, alpha[i])
 		idx = (idx << 3) | uint64(best&0x7)
+
 		if i == 0 {
 			break
 		}
@@ -218,11 +231,17 @@ func decodeAlphaBlock(data []byte) [16]uint8 {
 	a0 := data[0]
 	a1 := data[1]
 	palette := bc3AlphaPalette(a0, a1)
-	idx := uint64(data[2]) | uint64(data[3])<<8 | uint64(data[4])<<16 | uint64(data[5])<<24 | uint64(data[6])<<32 | uint64(data[7])<<40
+	idx := uint64(data[2]) |
+		uint64(data[3])<<8 |
+		uint64(data[4])<<16 |
+		uint64(data[5])<<24 |
+		uint64(data[6])<<32 |
+		uint64(data[7])<<40
 
 	var out [16]uint8
+
 	for i := range 16 {
-		// #nosec G115 -- masked to 0..7 before conversion.
+		// #nosec G115 // masked to 0..7 before conversion.
 		pi := min(int(idx&0x7), 7)
 		out[i] = palette[pi]
 		idx >>= 3
@@ -240,6 +259,7 @@ func alphaBlockError(alpha [16]uint8, a0, a1 uint8, cutoff int) int {
 	}
 
 	palette := bc3AlphaPalette(a0, a1)
+
 	return alphaBlockErrorScalar(&palette, &alpha, cutoff)
 }
 
@@ -250,6 +270,7 @@ func alphaBlockErrorScalar(palette *[8]uint8, alpha *[16]uint8, cutoff int) int 
 	for _, a := range alpha {
 		_, bestErr := bestAlphaIndexErr(palette, a)
 		err += bestErr
+
 		if err >= cutoff {
 			return err
 		}
@@ -267,7 +288,8 @@ func snormFromU8(v byte) int {
 func u8FromSNORM(v int) byte {
 	v = clampSNORM(v)
 	v += 127
-	return byte(v + (v+129)>>8) // #nosec G115 -- clamped result maps exactly to [0, 255].
+
+	return byte(v + (v+129)>>8) // #nosec G115 // clamped result maps exactly to [0, 255].
 }
 
 // clampSNORM clamps an integer to the representable BC4/BC5 SNORM range.
@@ -300,9 +322,11 @@ func signedAlphaPalette(a0, a1 int) [8]int {
 // signedAlphaIndex returns the nearest signed alpha palette index and its squared error.
 func signedAlphaIndex(palette *[8]int, value int) (int, int) {
 	best, bestErr := 0, int(^uint(0)>>1)
+
 	for i := range 8 {
 		delta := value - palette[i]
 		err := delta * delta
+
 		if err < bestErr {
 			best, bestErr = i, err
 		}
@@ -320,6 +344,7 @@ func signedAlphaBlockError(samples *[16]int, a0, a1, cutoff int) int {
 	for _, sample := range samples {
 		_, bestErr := signedAlphaIndex(&palette, sample)
 		err += bestErr
+
 		if err >= cutoff {
 			return err
 		}
@@ -351,6 +376,7 @@ func encodeSignedAlphaBlock(samples [16]int, alphaTries int) [8]byte {
 	for i := range alphaTries {
 		cand0 := clampSNORM(a0 + (i%3 - 1))
 		cand1 := clampSNORM(a1 + ((i/3)%3 - 1))
+
 		if cand0 <= cand1 {
 			continue
 		}
@@ -361,23 +387,27 @@ func encodeSignedAlphaBlock(samples [16]int, alphaTries int) [8]byte {
 	}
 
 	palette := signedAlphaPalette(bestA0, bestA1)
+
 	var idx uint64
+
 	for i := len(samples) - 1; i >= 0; i-- {
 		nearest, _ := signedAlphaIndex(&palette, samples[i])
-		idx = (idx << 3) | uint64(nearest) // #nosec G115 -- nearest is an index in [0, 7].
+		idx = (idx << 3) | uint64(nearest) // #nosec G115 // nearest is an index in [0, 7].
 	}
 
 	var out [8]byte
-	out[0] = byte(int8(bestA0)) // #nosec G115 -- endpoint is clamped to int8 SNORM range.
-	out[1] = byte(int8(bestA1)) // #nosec G115 -- endpoint is clamped to int8 SNORM range.
+
+	out[0] = byte(int8(bestA0)) // #nosec G115 // endpoint is clamped to int8 SNORM range.
+	out[1] = byte(int8(bestA1)) // #nosec G115 // endpoint is clamped to int8 SNORM range.
 	putAlphaIndices(out[2:], idx)
+
 	return out
 }
 
 // decodeSignedAlphaBlock decodes one BC4 SNORM alpha block into signed samples.
 func decodeSignedAlphaBlock(data []byte) [16]int {
-	a0 := int(int8(data[0])) // #nosec G115 -- reinterpret raw SNORM endpoint as int8.
-	a1 := int(int8(data[1])) // #nosec G115 -- reinterpret raw SNORM endpoint as int8.
+	a0 := int(int8(data[0])) // #nosec G115 // reinterpret raw SNORM endpoint as int8.
+	a1 := int(int8(data[1])) // #nosec G115 // reinterpret raw SNORM endpoint as int8.
 
 	a0 = max(a0, -127)
 	a1 = max(a1, -127)
@@ -391,6 +421,7 @@ func decodeSignedAlphaBlock(data []byte) [16]int {
 		uint64(data[7])<<40
 
 	var out [16]int
+
 	for i := range out {
 		out[i] = palette[idx&0x7]
 		idx >>= 3
@@ -402,6 +433,7 @@ func decodeSignedAlphaBlock(data []byte) [16]int {
 // encodeBlockBC4S encodes one normalized NRGBA channel as a signed BC4 block.
 func encodeBlockBC4S(block [16]rgba8, opts EncodeOptions, channel bc4Channel) [8]byte {
 	var samples [16]int
+
 	for i := range block {
 		if channel == bc4ChannelG {
 			samples[i] = snormFromU8(block[i].g)
@@ -416,7 +448,9 @@ func encodeBlockBC4S(block [16]rgba8, opts EncodeOptions, channel bc4Channel) [8
 // decodeBlockBC4S decodes one signed BC4 block into normalized NRGBA pixels.
 func decodeBlockBC4S(data []byte) [64]byte {
 	samples := decodeSignedAlphaBlock(data)
+
 	var out [64]byte
+
 	for i := range samples {
 		value := u8FromSNORM(samples[i])
 		out[i*4+0] = value
@@ -434,6 +468,7 @@ func encodeBlockBC5S(block [16]rgba8, opts EncodeOptions) [16]byte {
 
 	red := encodeBlockBC4S(block, opts, bc4ChannelR)
 	green := encodeBlockBC4S(block, opts, bc4ChannelG)
+
 	copy(out[0:8], red[:])
 	copy(out[8:16], green[:])
 
@@ -444,7 +479,9 @@ func encodeBlockBC5S(block [16]rgba8, opts EncodeOptions) [16]byte {
 func decodeBlockBC5S(data []byte) [64]byte {
 	red := decodeSignedAlphaBlock(data[0:8])
 	green := decodeSignedAlphaBlock(data[8:16])
+
 	var out [64]byte
+
 	for i := range red {
 		out[i*4+0] = u8FromSNORM(red[i])
 		out[i*4+1] = u8FromSNORM(green[i])

@@ -20,12 +20,12 @@ type decodeConsts struct {
 func genDecodeConsts() decodeConsts {
 	lo := GLOBL("decodeIdxShiftsLo", RODATA|NOPTR)
 	for i := range 8 {
-		DATA(i*4, U32(uint32(i*2))) // #nosec G115 -- small loop constants.
+		DATA(i*4, U32(uint32(i*2))) // #nosec G115 // small loop constants.
 	}
 
 	hi := GLOBL("decodeIdxShiftsHi", RODATA|NOPTR)
 	for i := range 8 {
-		DATA(i*4, U32(uint32(16+i*2))) // #nosec G115 -- small loop constants.
+		DATA(i*4, U32(uint32(16+i*2))) // #nosec G115 // small loop constants.
 	}
 
 	return decodeConsts{shiftsLo: lo, shiftsHi: hi}

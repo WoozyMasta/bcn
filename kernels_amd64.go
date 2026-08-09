@@ -17,7 +17,8 @@ func findMinMax(block [16]rgba8) (rgba8, rgba8) {
 	if simd.Enabled {
 		// [16]rgba8 is 64 contiguous bytes (four uint8 fields, no padding).
 		v := simd.FindMinMaxSSE2((*[64]byte)(unsafe.Pointer(&block)))
-		return rgba8FromPacked(uint32(v)), rgba8FromPacked(uint32(v >> 32)) // #nosec G115 -- intentional 32-bit halves.
+
+		return rgba8FromPacked(uint32(v)), rgba8FromPacked(uint32(v >> 32)) // #nosec G115 // intentional 32-bit halves.
 	}
 
 	return findMinMaxGeneric(block)
@@ -25,7 +26,7 @@ func findMinMax(block [16]rgba8) (rgba8, rgba8) {
 
 // rgba8FromPacked splits a packed little-endian RGBA word.
 func rgba8FromPacked(v uint32) rgba8 {
-	// #nosec G115 -- intentional byte extraction.
+	// #nosec G115 // intentional byte extraction.
 	return rgba8{r: uint8(v), g: uint8(v >> 8), b: uint8(v >> 16), a: uint8(v >> 24)}
 }
 
@@ -36,30 +37,41 @@ const pack3Penalty = int32(1) << 30
 
 // packBC1IndicesASM assigns palette indices with the AVX2 kernel.
 // Returns ok=false when AVX2 is unavailable and the caller must fall back.
-func packBC1IndicesASM(block *[16]rgba8, palette *[4]rgba8, hasAlpha bool, alphaThreshold uint8, w rgbWeightsFP) (uint32, bool) {
+func packBC1IndicesASM(
+	block *[16]rgba8,
+	palette *[4]rgba8,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	w rgbWeightsFP,
+) (uint32, bool) {
 	if !simd.HasAVX2 {
 		return 0, false
 	}
 
 	var params [20]int32
+
 	for k := range 4 {
 		params[k] = int32(palette[k].r)
 		params[4+k] = int32(palette[k].g)
 		params[8+k] = int32(palette[k].b)
 	}
+
 	params[12] = w.r
 	params[13] = w.g
 	params[14] = w.b
+
 	if hasAlpha {
 		// Sub-threshold pixels are forced to entry 3; the penalty turns the
 		// remaining argmin into a limit-3 search (entry 3 never wins).
 		params[15] = int32(alphaThreshold)
 		params[16] = pack3Penalty
 	}
+
 	// Opaque mode leaves threshold and penalty zero: entry 3 competes (limit 4)
 	// and no pixel is forced (alpha is always >= 0).
 
 	idx := simd.PackBC1IndicesAVX2((*[64]byte)(unsafe.Pointer(block)), &params)
+
 	return idx, true
 }
 
@@ -74,6 +86,7 @@ func scoreBC1PaletteASM(block *[16]rgba8, c0, c1 uint16, w rgbWeightsFP) (int64,
 	weights := [4]int32{w.r, w.g, w.b, 0}
 	cc := uint32(c0) | uint32(c1)<<16
 	e := simd.ScoreBC1PaletteAVX2((*[64]byte)(unsafe.Pointer(block)), cc, &weights)
+
 	return int64(e), true
 }
 
@@ -81,11 +94,13 @@ func scoreBC1PaletteASM(block *[16]rgba8, c0, c1 uint16, w rgbWeightsFP) (int64,
 // Returns ok=false when AVX2 is unavailable.
 func bc7Mode6IndicesASM(block *[16]rgba8, pal *[16]rgba8) ([16]uint8, int, bool) {
 	var idx [16]uint8
+
 	if !simd.HasAVX2 {
 		return idx, 0, false
 	}
 
 	var params [64]int32
+
 	for k := range 16 {
 		params[k] = int32(pal[k].r)
 		params[16+k] = int32(pal[k].g)
@@ -94,9 +109,11 @@ func bc7Mode6IndicesASM(block *[16]rgba8, pal *[16]rgba8) ([16]uint8, int, bool)
 	}
 
 	var idx32 [16]int32
+
 	total := simd.BC7Mode6IndicesAVX2((*[64]byte)(unsafe.Pointer(block)), &params, &idx32)
+
 	for i := range 16 {
-		idx[i] = uint8(idx32[i]) // #nosec G115 -- kernel writes values in [0,15].
+		idx[i] = uint8(idx32[i]) // #nosec G115 // kernel writes values in [0,15].
 	}
 
 	return idx, int(total), true
@@ -120,28 +137,39 @@ func bc7Color4LSQASM(block *[16]rgba8, pal *[4]rgba8) (lsqColorSums, bool) {
 // (it ties entry 0 and strict-less keeps the lower index),
 // so a 4-entry palette behaves exactly like the scalar path.
 // Returns ok=false when AVX2 is unavailable.
-func bc7SubsetEvalASM(block *[16]rgba8, part *[16]uint8, subset uint8, pal []rgba8, weights []int32) (lsqColorSums, int, bool) {
+func bc7SubsetEvalASM(
+	block *[16]rgba8,
+	part *[16]uint8,
+	subset uint8,
+	pal []rgba8,
+	weights []int32,
+) (lsqColorSums, int, bool) {
 	if !simd.HasAVX2 {
 		return lsqColorSums{}, 0, false
 	}
 
 	var params [34]int32
+
 	for k := range 8 {
 		src := k
 		if k >= len(pal) {
 			src = 0 // pad unused slots with entry 0 (never selected)
 		}
+
 		params[k] = int32(pal[src].r)
 		params[8+k] = int32(pal[src].g)
 		params[16+k] = int32(pal[src].b)
+
 		if src < len(weights) {
 			params[24+k] = weights[src]
 		}
 	}
+
 	params[32] = 64 // interpolation denominator d
 	params[33] = int32(subset)
 
 	var outv [10]int32
+
 	simd.BC7SubsetEvalAVX2(
 		(*[64]byte)(unsafe.Pointer(block)),
 		(*[16]byte)(unsafe.Pointer(part)),
@@ -173,6 +201,7 @@ func bc7Mode7SubsetEvalASM(block *[16]rgba8, part *[16]uint8, subset uint8, pal 
 	}
 
 	var params [22]int32
+
 	for k := range 4 {
 		params[k] = int32(pal[k].r)
 		params[4+k] = int32(pal[k].g)
@@ -180,10 +209,12 @@ func bc7Mode7SubsetEvalASM(block *[16]rgba8, part *[16]uint8, subset uint8, pal 
 		params[12+k] = int32(pal[k].a)
 		params[16+k] = bc7Weight2[k]
 	}
+
 	params[20] = 64 // interpolation denominator d
 	params[21] = int32(subset)
 
 	var outv [12]int32
+
 	simd.BC7Mode7SubsetEvalAVX2(
 		(*[64]byte)(unsafe.Pointer(block)),
 		(*[16]byte)(unsafe.Pointer(part)),
@@ -239,22 +270,27 @@ func lsqColorAccumulateASM(
 	}
 
 	var params [22]int32
+
 	for k := range 4 {
 		params[k] = int32(palette[k].r)
 		params[4+k] = int32(palette[k].g)
 		params[8+k] = int32(palette[k].b)
-		params[18+k] = int32(betaNum[k]) // #nosec G115 -- beta numerators are fixed small palette weights.
+		params[18+k] = int32(betaNum[k]) // #nosec G115 // beta numerators are fixed small palette weights.
 	}
+
 	params[12] = w.r
 	params[13] = w.g
 	params[14] = w.b
+
 	if hasAlpha {
 		params[15] = int32(alphaThreshold)
 		params[16] = pack3Penalty
 	}
-	params[17] = int32(d) // #nosec G115 -- denominator is 2 or 3.
+
+	params[17] = int32(d) // #nosec G115 // denominator is 2 or 3.
 
 	var out [9]int32
+
 	simd.LSQColorAccumulateAVX2((*[64]byte)(unsafe.Pointer(block)), &params, &out)
 
 	return lsqColorSums{
@@ -278,6 +314,7 @@ func lsqAlphaAccumulateASM(samples *[16]uint8, a0, a1 uint8) (lsqAlphaSums, bool
 	}
 
 	var out [5]int32
+
 	simd.LSQAlphaAccumulateAVX2(samples, uint32(a0)|uint32(a1)<<8, &out)
 
 	return lsqAlphaSums{
@@ -297,11 +334,13 @@ type decodeRowKernel func(dst *byte, src *byte, n int, stride int)
 // an assembly row kernel. blockSize is the compressed block size in bytes.
 func decodeRangeRows(kernel decodeRowKernel, data, out []byte, width, bx, start, end, blockSize int) {
 	stride := width * 4
+
 	for idx := start; idx < end; {
 		y := idx / bx
 		x := idx % bx
 		n := min(end, (y+1)*bx) - idx
 		kernel(&out[y*4*stride+x*16], &data[idx*blockSize], n, stride)
+
 		idx += n
 	}
 }
@@ -321,6 +360,7 @@ func decodeRangeBC1ASM(data, out []byte, width, height, bx, start, end int) bool
 	}
 
 	decodeRangeRows(simd.DecodeBC1RowAVX2, data, out, width, bx, start, end, 8)
+
 	return true
 }
 
@@ -331,6 +371,7 @@ func decodeRangeBC2ASM(data, out []byte, width, height, bx, start, end int) bool
 	}
 
 	decodeRangeRows(simd.DecodeBC2RowAVX2, data, out, width, bx, start, end, 16)
+
 	return true
 }
 
@@ -341,6 +382,7 @@ func decodeRangeBC3ASM(data, out []byte, width, height, bx, start, end int) bool
 	}
 
 	decodeRangeRows(simd.DecodeBC3RowAVX2, data, out, width, bx, start, end, 16)
+
 	return true
 }
 
@@ -351,6 +393,7 @@ func decodeRangeBC4ASM(data, out []byte, width, height, bx, start, end int) bool
 	}
 
 	decodeRangeRows(simd.DecodeBC4RowAVX2, data, out, width, bx, start, end, 8)
+
 	return true
 }
 
@@ -361,6 +404,7 @@ func decodeRangeBC5ASM(data, out []byte, width, height, bx, start, end int) bool
 	}
 
 	decodeRangeRows(simd.DecodeBC5RowAVX2, data, out, width, bx, start, end, 16)
+
 	return true
 }
 
@@ -371,6 +415,7 @@ func decodeRangeBC4SASM(data, out []byte, width, height, bx, start, end int) boo
 	}
 
 	decodeRangeRows(simd.DecodeBC4SRowAVX2, data, out, width, bx, start, end, 8)
+
 	return true
 }
 
@@ -381,6 +426,7 @@ func decodeRangeBC5SASM(data, out []byte, width, height, bx, start, end int) boo
 	}
 
 	decodeRangeRows(simd.DecodeBC5SRowAVX2, data, out, width, bx, start, end, 16)
+
 	return true
 }
 
@@ -392,20 +438,26 @@ func bc6hFindIdx1ASM(blk *[48]int32, ep0, ep1 [3]int) ([16]byte, bool) {
 	}
 
 	var pal [48]int32
+
 	w := bc6hAWeight4
+
 	for k := range 16 {
 		wk := w[k]
-		pal[k] = int32((ep0[0]*(64-wk) + ep1[0]*wk + 32) >> 6)    // #nosec G115 -- interpolated endpoint, max ~65534 < 2^31.
+
+		// #nosec G115 // interpolated endpoint, max ~65534 < 2^31.
+		pal[k] = int32((ep0[0]*(64-wk) + ep1[0]*wk + 32) >> 6)
 		pal[16+k] = int32((ep0[1]*(64-wk) + ep1[1]*wk + 32) >> 6) // #nosec G115
 		pal[32+k] = int32((ep0[2]*(64-wk) + ep1[2]*wk + 32) >> 6) // #nosec G115
 	}
 
 	var idx32 [16]int32
+
 	simd.BC6HFindIndices1SubAVX2(blk, &pal, &idx32)
 
 	var idx [16]byte
+
 	for i := range 16 {
-		idx[i] = byte(idx32[i]) // #nosec G115 -- kernel writes values in [0,15].
+		idx[i] = byte(idx32[i]) // #nosec G115 // kernel writes values in [0,15].
 	}
 
 	return idx, true
@@ -418,25 +470,31 @@ func bc6hFindIdx2ASM(blk *[48]int32, ep0, ep1 [3]int, part, subset int) ([16]byt
 	}
 
 	var pal [24]int32
+
 	w := bc6hAWeight3
+
 	for k := range 8 {
 		wk := w[k]
-		pal[k] = int32((ep0[0]*(64-wk) + ep1[0]*wk + 32) >> 6)    // #nosec G115 -- interpolated endpoint, max ~65534 < 2^31.
+
+		// #nosec G115 // interpolated endpoint, max ~65534 < 2^31.
+		pal[k] = int32((ep0[0]*(64-wk) + ep1[0]*wk + 32) >> 6)
 		pal[8+k] = int32((ep0[1]*(64-wk) + ep1[1]*wk + 32) >> 6)  // #nosec G115
 		pal[16+k] = int32((ep0[2]*(64-wk) + ep1[2]*wk + 32) >> 6) // #nosec G115
 	}
 
 	var idx32 [16]int32
+
 	simd.BC6HFindIndices2SubAVX2(
 		blk, &pal,
 		&bc6hPartitionSets[part],
-		int32(subset), // #nosec G115 -- subset is 0 or 1.
+		int32(subset), // #nosec G115 // subset is 0 or 1.
 		&idx32,
 	)
 
 	var idx [16]byte
+
 	for i := range 16 {
-		idx[i] = byte(idx32[i]) // #nosec G115 -- kernel writes values in [0,7].
+		idx[i] = byte(idx32[i]) // #nosec G115 // kernel writes values in [0,7].
 	}
 
 	return idx, true
@@ -450,5 +508,6 @@ func downscaleNRGBARow2xASM(dst, row0, row1 []byte, n int) bool {
 	}
 
 	simd.DownscaleNRGBARow2xAVX2(&dst[0], &row0[0], &row1[0], n)
+
 	return true
 }

@@ -33,6 +33,7 @@ func newEncodePool(workers int) *encodePool {
 	for range workers {
 		go pool.worker()
 	}
+
 	return pool
 }
 
@@ -40,7 +41,17 @@ func newEncodePool(workers int) *encodePool {
 func (p *encodePool) worker() {
 	for job := range p.jobs {
 		// Format is validated by the driver before jobs are submitted.
-		_ = encodeBlockRange(job.format, job.rgba, job.out, job.width, job.height, job.bx, job.start, job.end, job.options)
+		_ = encodeBlockRange(
+			job.format,
+			job.rgba,
+			job.out,
+			job.width,
+			job.height,
+			job.bx,
+			job.start,
+			job.end,
+			job.options,
+		)
 		job.wg.Done()
 	}
 }

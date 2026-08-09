@@ -47,6 +47,7 @@ func (d *DDS) IsCubemap() bool {
 // Cubemaps and mipmaps are supported; arrays are not.
 func ReadDDS(r io.Reader) (*DDS, error) {
 	var magic uint32
+
 	if err := binary.Read(r, binary.LittleEndian, &magic); err != nil {
 		return nil, err
 	}
@@ -56,6 +57,7 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 	}
 
 	var header DDSHeader
+
 	if err := binary.Read(r, binary.LittleEndian, &header); err != nil {
 		return nil, err
 	}
@@ -83,6 +85,7 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 	width := int(header.Width)
 	height := int(header.Height)
 	faceCount := 1
+
 	if header.Caps2&DDSCaps2Cubemap != 0 {
 		faceCount = 6
 	}
@@ -96,9 +99,11 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 		for i := range mipCount {
 			size := mipSize(format, w, h)
 			buf := make([]byte, size)
+
 			if _, err := io.ReadFull(r, buf); err != nil {
 				return nil, err
 			}
+
 			if format == FormatBGRX8 {
 				for p := 3; p < len(buf); p += 4 {
 					buf[p] = 255
@@ -106,13 +111,16 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 			}
 
 			mips[i] = buf
+
 			if w > 1 {
 				w >>= 1
 			}
+
 			if h > 1 {
 				h >>= 1
 			}
 		}
+
 		faces[face] = Face{Mipmaps: mips}
 	}
 
@@ -132,7 +140,20 @@ func (d *DDS) Write(w io.Writer) error {
 
 	if !d.Format.isCompressed() {
 		switch d.Format {
-		case FormatRGBA8, FormatBGRA8, FormatBGRX8, FormatR8, FormatRG8, FormatRGB10A2, FormatR8S, FormatRG8S, FormatA8, FormatRGB565, FormatRGBA5551, FormatRGBA4444, FormatRGB8, FormatBGR8:
+		case FormatRGBA8,
+			FormatBGRA8,
+			FormatBGRX8,
+			FormatR8,
+			FormatRG8,
+			FormatRGB10A2,
+			FormatR8S,
+			FormatRG8S,
+			FormatA8,
+			FormatRGB565,
+			FormatRGBA5551,
+			FormatRGBA4444,
+			FormatRGB8,
+			FormatBGR8:
 		default:
 			return ErrUnsupportedFormat
 		}
@@ -176,6 +197,7 @@ func (d *DDS) Write(w io.Writer) error {
 	// dx10Format is the DXGI format written via the DX10 extended header
 	// for formats with no legacy FourCC (0 means classic header only).
 	var dx10Format uint32
+
 	switch d.Format {
 	case FormatBC1:
 		hdr.Flags |= DDSFlagLinearSize
@@ -347,6 +369,7 @@ func (d *DDS) Write(w io.Writer) error {
 	if err := binary.Write(w, binary.LittleEndian, uint32(ddsMagic)); err != nil {
 		return err
 	}
+
 	if err := binary.Write(w, binary.LittleEndian, &hdr); err != nil {
 		return err
 	}
@@ -360,6 +383,7 @@ func (d *DDS) Write(w io.Writer) error {
 		if len(d.Faces) == 6 {
 			dx10.MiscFlag = 0x4 // D3D10_RESOURCE_MISC_TEXTURECUBE
 		}
+
 		if err := binary.Write(w, binary.LittleEndian, &dx10); err != nil {
 			return err
 		}
@@ -373,6 +397,7 @@ func (d *DDS) Write(w io.Writer) error {
 					mip[p] = 255
 				}
 			}
+
 			if _, err := w.Write(mip); err != nil {
 				return err
 			}
@@ -390,25 +415,30 @@ func ddsFormatFromHeader(r io.Reader, header *DDSHeader) (Format, *DDSHeaderDX10
 			if pf.RBitMask == 0x000000ff && pf.GBitMask == 0x0000ff00 && pf.BBitMask == 0x00ff0000 {
 				return FormatRGB8, nil, nil
 			}
+
 			if pf.RBitMask == 0x00ff0000 && pf.GBitMask == 0x0000ff00 && pf.BBitMask == 0x000000ff {
 				return FormatBGR8, nil, nil
 			}
 		}
+
 		if pf.Flags&DDSPFRGB != 0 && pf.RGBBitCount == 32 && (pf.Flags&DDSPFAlphaPixels) != 0 {
 			if pf.RBitMask == 0x000000ff && pf.GBitMask == 0x0000ff00 &&
 				pf.BBitMask == 0x00ff0000 && pf.ABitMask == 0xff000000 {
 				return FormatRGBA8, nil, nil
 			}
+
 			if pf.RBitMask == 0x00ff0000 && pf.GBitMask == 0x0000ff00 &&
 				pf.BBitMask == 0x000000ff && pf.ABitMask == 0xff000000 {
 				return FormatBGRA8, nil, nil
 			}
 		}
+
 		return FormatUnknown, nil, ErrUnsupportedDDSPixelFormat
 	}
 
 	if pf.FourCC == makeFourCC('D', 'X', '1', '0') {
 		var dx10 DDSHeaderDX10
+
 		if err := binary.Read(r, binary.LittleEndian, &dx10); err != nil {
 			return FormatUnknown, nil, err
 		}
@@ -416,48 +446,70 @@ func ddsFormatFromHeader(r io.Reader, header *DDSHeader) (Format, *DDSHeaderDX10
 		switch dx10.DXGIFormat {
 		case 24: // DXGI_FORMAT_R10G10B10A2_UNORM
 			return FormatRGB10A2, &dx10, nil
+
 		case 28, 29: // DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
 			return FormatRGBA8, &dx10, nil
+
 		case 49: // DXGI_FORMAT_R8G8_UNORM
 			return FormatRG8, &dx10, nil
+
 		case 51: // DXGI_FORMAT_R8G8_SNORM
 			return FormatRG8S, &dx10, nil
+
 		case 61: // DXGI_FORMAT_R8_UNORM
 			return FormatR8, &dx10, nil
+
 		case 63: // DXGI_FORMAT_R8_SNORM
 			return FormatR8S, &dx10, nil
+
 		case 65: // DXGI_FORMAT_A8_UNORM
 			return FormatA8, &dx10, nil
+
 		case 85: // DXGI_FORMAT_B5G6R5_UNORM
 			return FormatRGB565, &dx10, nil
+
 		case 86: // DXGI_FORMAT_B5G5R5A1_UNORM
 			return FormatRGBA5551, &dx10, nil
+
 		case 115: // DXGI_FORMAT_B4G4R4A4_UNORM
 			return FormatRGBA4444, &dx10, nil
+
 		case 71, 72: // DXGI_FORMAT_BC1_UNORM, DXGI_FORMAT_BC1_UNORM_SRGB
 			return FormatBC1, &dx10, nil
+
 		case 74, 75: // DXGI_FORMAT_BC2_UNORM, DXGI_FORMAT_BC2_UNORM_SRGB
 			return FormatBC2, &dx10, nil
+
 		case 77, 78: // DXGI_FORMAT_BC3_UNORM, DXGI_FORMAT_BC3_UNORM_SRGB
 			return FormatBC3, &dx10, nil
+
 		case 80: // DXGI_FORMAT_BC4_UNORM
 			return FormatBC4, &dx10, nil
+
 		case 81: // DXGI_FORMAT_BC4_SNORM
 			return FormatBC4S, &dx10, nil
+
 		case 83: // DXGI_FORMAT_BC5_UNORM
 			return FormatBC5, &dx10, nil
+
 		case 84: // DXGI_FORMAT_BC5_SNORM
 			return FormatBC5S, &dx10, nil
+
 		case 87, 91: // DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB
 			return FormatBGRA8, &dx10, nil
+
 		case 88, 93: // DXGI_FORMAT_B8G8R8X8_UNORM, DXGI_FORMAT_B8G8R8X8_UNORM_SRGB
 			return FormatBGRX8, &dx10, nil
+
 		case 95: // DXGI_FORMAT_BC6H_UF16
 			return FormatBC6HU, &dx10, nil
+
 		case 96: // DXGI_FORMAT_BC6H_SF16
 			return FormatBC6HS, &dx10, nil
+
 		case 98, 99: // DXGI_FORMAT_BC7_UNORM, DXGI_FORMAT_BC7_UNORM_SRGB
 			return FormatBC7, &dx10, nil
+
 		default:
 			return FormatUnknown, &dx10, ErrUnsupportedDX10Format
 		}
@@ -466,22 +518,31 @@ func ddsFormatFromHeader(r io.Reader, header *DDSHeader) (Format, *DDSHeaderDX10
 	switch pf.FourCC {
 	case makeFourCC('D', 'X', 'T', '1'):
 		return FormatBC1, nil, nil
+
 	case makeFourCC('D', 'X', 'T', '3'):
 		return FormatBC2, nil, nil
+
 	case makeFourCC('D', 'X', 'T', '5'):
 		return FormatBC3, nil, nil
+
 	case makeFourCC('A', 'T', 'I', '1'):
 		return FormatBC4, nil, nil
+
 	case makeFourCC('A', 'T', 'I', '2'):
 		return FormatBC5, nil, nil
+
 	case makeFourCC('B', 'C', '4', 'U'):
 		return FormatBC4, nil, nil
+
 	case makeFourCC('B', 'C', '4', 'S'):
 		return FormatBC4S, nil, nil
+
 	case makeFourCC('B', 'C', '5', 'U'):
 		return FormatBC5, nil, nil
+
 	case makeFourCC('B', 'C', '5', 'S'):
 		return FormatBC5S, nil, nil
+
 	default:
 		return FormatUnknown, nil, ErrUnsupportedDDSFourCC
 	}
@@ -497,6 +558,7 @@ func mipSize(format Format, width, height int) int {
 	if width < 1 {
 		width = 1
 	}
+
 	if height < 1 {
 		height = 1
 	}
@@ -505,6 +567,7 @@ func mipSize(format Format, width, height int) int {
 	if format.isCompressed() {
 		bx := (width + 3) / 4
 		by := (height + 3) / 4
+
 		return bx * by * blockSize
 	}
 

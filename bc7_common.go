@@ -34,7 +34,7 @@ func bc7RGBErr(p, q rgba8) int {
 func bc7Store7(v uint8, pbit int) uint8 {
 	s := min(max((int(v)-pbit+1)>>1, 0), 127)
 
-	// #nosec G115 -- s is clamped to [0,127].
+	// #nosec G115 // s is clamped to [0,127].
 	return uint8(s)
 }
 
@@ -42,6 +42,7 @@ func bc7Store7(v uint8, pbit int) uint8 {
 // an endpoint seed for the single-subset RGBA modes.
 func bc7MaxDistPair(block [16]rgba8) (rgba8, rgba8) {
 	bi, bj, bestD := 0, 0, -1
+
 	for i := range 16 {
 		for j := i + 1; j < 16; j++ {
 			if d := bc7SSE(block[i], block[j]); d > bestD {
@@ -57,6 +58,7 @@ func bc7MaxDistPair(block [16]rgba8) (rgba8, rgba8) {
 // a seed for the single-subset color modes.
 func bc7MaxDistRGB(block *[16]rgba8) (rgba8, rgba8) {
 	bi, bj, bestD := 0, 0, -1
+
 	for i := range 16 {
 		for j := i + 1; j < 16; j++ {
 			if d := bc7RGBErr(block[i], block[j]); d > bestD {
@@ -72,19 +74,24 @@ func bc7MaxDistRGB(block *[16]rgba8) (rgba8, rgba8) {
 // a seed for the two- and three-subset partition modes.
 func bc7SubsetMaxDist(block *[16]rgba8, part *[16]uint8, subset uint8) (rgba8, rgba8) {
 	var first rgba8
+
 	haveFirst := false
 	bi, bj, bestD := -1, -1, -1
+
 	for i := range 16 {
 		if part[i]&0x03 != subset {
 			continue
 		}
+
 		if !haveFirst {
 			first, haveFirst = block[i], true
 		}
+
 		for j := i + 1; j < 16; j++ {
 			if part[j]&0x03 != subset {
 				continue
 			}
+
 			if d := bc7RGBErr(block[i], block[j]); d > bestD {
 				bestD, bi, bj = d, i, j
 			}
@@ -107,13 +114,20 @@ func bc7Rank2SubsetN(block *[16]rgba8, maxPartitions int) [64]int {
 		return [64]int{}
 	}
 
-	var score [64]int
-	var keys [64]int
+	var (
+		score [64]int
+		keys  [64]int
+	)
+
 	for p := range 64 {
 		part := &bc7PartitionSets[0][p]
-		var sum [2][4]int
-		var sumSq [2][4]int
-		var cnt [2]int
+
+		var (
+			sum   [2][4]int
+			sumSq [2][4]int
+			cnt   [2]int
+		)
+
 		for i := range 16 {
 			s := part[i] & 0x03
 			r := int(block[i].r)
@@ -132,6 +146,7 @@ func bc7Rank2SubsetN(block *[16]rgba8, maxPartitions int) [64]int {
 		}
 
 		total := 0
+
 		for s := range 2 {
 			if cnt[s] > 0 {
 				for c := range 4 {
@@ -149,6 +164,7 @@ func bc7Rank2SubsetN(block *[16]rgba8, maxPartitions int) [64]int {
 	for p := range 64 {
 		keys[p] = score[p]<<6 | p
 	}
+
 	if limit == 64 {
 		sort.Ints(keys[:])
 	} else {
@@ -156,6 +172,7 @@ func bc7Rank2SubsetN(block *[16]rgba8, maxPartitions int) [64]int {
 	}
 
 	var order [64]int
+
 	for i := range limit {
 		order[i] = keys[i] & 0x3F
 	}

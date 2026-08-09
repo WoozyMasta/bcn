@@ -18,9 +18,10 @@ var bc7Store5Table = bc7MakeStore5Table()
 // bc7MakeStore5Table builds the mode 7 channel quantization table.
 func bc7MakeStore5Table() [2][256]uint8 {
 	var table [2][256]uint8
+
 	for pbit := range 2 {
 		for target := range 256 {
-			// #nosec G115 -- pbit is 0/1 and target is in [0,255].
+			// #nosec G115 // pbit is 0/1 and target is in [0,255].
 			table[pbit][target] = bc7Store5Slow(uint8(target), uint8(pbit))
 		}
 	}
@@ -32,6 +33,7 @@ func bc7MakeStore5Table() [2][256]uint8 {
 // matching the decoder's unquantize (left-align the MSB, replicate downward).
 func bc7Expand6(raw uint8) uint8 {
 	v := raw << 2
+
 	return v | v>>6
 }
 
@@ -45,24 +47,27 @@ func bc7Store5(target, pbit uint8) uint8 {
 func bc7Store5Slow(target, pbit uint8) uint8 {
 	seed := (int(target)*63/255 - int(pbit)) >> 1
 	best, bestErr := 0, 1<<30
+
 	for ds := -1; ds <= 2; ds++ {
 		s := seed + ds
 		if s < 0 || s > 31 {
 			continue
 		}
 
-		// #nosec G115 -- s is in [0,31], pbit is 0/1.
+		// #nosec G115 // s is in [0,31], pbit is 0/1.
 		raw := uint8(s<<1) | pbit
 		d := int(bc7Expand6(raw)) - int(target)
+
 		if d < 0 {
 			d = -d
 		}
+
 		if d < bestErr {
 			bestErr, best = d, s
 		}
 	}
 
-	// #nosec G115 -- best is in [0,31].
+	// #nosec G115 // best is in [0,31].
 	return uint8(best)
 }
 
@@ -80,11 +85,15 @@ func bc7ExpandMode7(q rgba8, pbit uint8) rgba8 {
 // choosing the per-endpoint P-bit (shared across the four channels)
 // that minimizes the round-trip error.
 func bc7QuantMode7(c rgba8) (rgba8, uint8) {
-	var best rgba8
-	var bestPBit uint8
+	var (
+		best     rgba8
+		bestPBit uint8
+	)
+
 	bestErr := -1
+
 	for pb := range 2 {
-		// #nosec G115 -- pb is 0 or 1.
+		// #nosec G115 // pb is 0 or 1.
 		pbit := uint8(pb)
 		q := rgba8{
 			r: bc7Store5(c.r, pbit),
@@ -92,6 +101,7 @@ func bc7QuantMode7(c rgba8) (rgba8, uint8) {
 			b: bc7Store5(c.b, pbit),
 			a: bc7Store5(c.a, pbit),
 		}
+
 		if e := bc7SSE(c, bc7ExpandMode7(q, pbit)); bestErr < 0 || e < bestErr {
 			bestErr, best, bestPBit = e, q, pbit
 		}
@@ -103,7 +113,9 @@ func bc7QuantMode7(c rgba8) (rgba8, uint8) {
 // bc7Mode7Palette builds the 4 interpolated RGBA colors for an endpoint pair.
 func bc7Mode7Palette(e0, e1 rgba8) [4]rgba8 {
 	var pal [4]rgba8
+
 	w := bc7Weight2[:]
+
 	for i := range 4 {
 		pal[i] = rgba8{
 			r: bc7Interpolate(int32(e0.r), int32(e1.r), w, i),
@@ -119,8 +131,10 @@ func bc7Mode7Palette(e0, e1 rgba8) [4]rgba8 {
 // bc7Mode7SubsetMaxDist returns the two most distant RGBA pixels of a subset.
 func bc7Mode7SubsetMaxDist(block *[16]rgba8, part *[16]uint8, subset uint8) (rgba8, rgba8) {
 	var first rgba8
+
 	haveFirst := false
 	bi, bj, bestD := -1, -1, -1
+
 	for i := range 16 {
 		if part[i]&0x03 != subset {
 			continue
@@ -129,10 +143,12 @@ func bc7Mode7SubsetMaxDist(block *[16]rgba8, part *[16]uint8, subset uint8) (rgb
 		if !haveFirst {
 			first, haveFirst = block[i], true
 		}
+
 		for j := i + 1; j < 16; j++ {
 			if part[j]&0x03 != subset {
 				continue
 			}
+
 			if d := bc7SSE(block[i], block[j]); d > bestD {
 				bestD, bi, bj = d, i, j
 			}
@@ -159,6 +175,7 @@ func bc7Mode7SubsetError(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[
 	}
 
 	total := 0
+
 	for i := range 16 {
 		if part[i]&0x03 != subset {
 			continue
@@ -170,6 +187,7 @@ func bc7Mode7SubsetError(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[
 				bestErr = e
 			}
 		}
+
 		total += bestErr
 	}
 
@@ -179,8 +197,10 @@ func bc7Mode7SubsetError(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[
 // bc7Mode7SubsetLSQ refits continuous RGBA endpoints
 // for a subset from its current nearest 2-bit assignment.
 func bc7Mode7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[4]rgba8) (rgba8, rgba8, bool) {
-	var saa, sbb, sab int
-	var sap, sbp [4]int
+	var (
+		saa, sbb, sab int
+		sap, sbp      [4]int
+	)
 
 	if sums, _, ok := bc7Mode7SubsetEvalASM(block, part, subset, pal); ok {
 		saa, sbb, sab = sums.saa, sums.sbb, sums.sab
@@ -193,6 +213,7 @@ func bc7Mode7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[4]
 
 			idx := 0
 			bestErr := bc7SSE(block[i], pal[0])
+
 			for k := 1; k < 4; k++ {
 				if e := bc7SSE(block[i], pal[k]); e < bestErr {
 					bestErr, idx = e, k
@@ -205,6 +226,7 @@ func bc7Mode7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[4]
 			sbb += b * b
 			sab += a * b
 			ch := [4]int{int(block[i].r), int(block[i].g), int(block[i].b), int(block[i].a)}
+
 			for c := range 4 {
 				sap[c] += a * ch[c]
 				sbp[c] += b * ch[c]
@@ -218,8 +240,10 @@ func bc7Mode7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[4]
 	}
 
 	var e0, e1 rgba8
+
 	dst0 := [4]*uint8{&e0.r, &e0.g, &e0.b, &e0.a}
 	dst1 := [4]*uint8{&e1.r, &e1.g, &e1.b, &e1.a}
+
 	for c := range 4 {
 		v0, v1 := lsqSolvePair(64, saa, sbb, sab, sap[c], sbp[c], denom)
 		*dst0[c] = clampU8(v0)
@@ -239,6 +263,7 @@ func bc7Mode7FitSubset(block [16]rgba8, part [16]uint8, subset uint8) (rgba8, rg
 	bestErr := bc7Mode7SubsetError(&block, &part, subset, &pal)
 
 	const maxIters = 8
+
 	for range maxIters {
 		nc0, nc1, ok := bc7Mode7SubsetLSQ(&block, &part, subset, &pal)
 		if !ok {
@@ -248,11 +273,13 @@ func bc7Mode7FitSubset(block [16]rgba8, part [16]uint8, subset uint8) (rgba8, rg
 		nq0, npb0 := bc7QuantMode7(nc0)
 		nq1, npb1 := bc7QuantMode7(nc1)
 		npal := bc7Mode7Palette(bc7ExpandMode7(nq0, npb0), bc7ExpandMode7(nq1, npb1))
+
 		if err := bc7Mode7SubsetError(&block, &part, subset, &npal); err < bestErr {
 			bestErr, q0, q1, pb0, pb1, pal = err, nq0, nq1, npb0, npb1, npal
 			if bestErr == 0 {
 				break
 			}
+
 			continue
 		}
 
@@ -265,16 +292,19 @@ func bc7Mode7FitSubset(block [16]rgba8, part [16]uint8, subset uint8) (rgba8, rg
 // bc7Mode7Assign assigns every texel its nearest 2-bit index within its subset.
 func bc7Mode7Assign(block [16]rgba8, part [16]uint8, pal [2][4]rgba8) [16]uint8 {
 	var idx [16]uint8
+
 	for i := range 16 {
 		s := part[i] & 0x03
 		best := 0
 		bestErr := bc7SSE(block[i], pal[s][0])
+
 		for k := 1; k < 4; k++ {
 			if e := bc7SSE(block[i], pal[s][k]); e < bestErr {
 				bestErr, best = e, k
 			}
 		}
-		// #nosec G115 -- best is in [0,3].
+
+		// #nosec G115 // best is in [0,3].
 		idx[i] = uint8(best)
 	}
 
@@ -301,8 +331,9 @@ func encodeBC7Mode7(block [16]rgba8, maxPartitions int) ([16]byte, int, bool) {
 // four per-endpoint P-bits, and 2-bit indices (anchored texels use one fewer bit).
 func bc7PackMode7(q [4]rgba8, pbit [4]uint8, idx [16]uint8, p int) [16]byte {
 	var w bptcWriter
+
 	w.put(1<<7, 8) // mode 7
-	// #nosec G115 -- p is in [0,63].
+	// #nosec G115 // p is in [0,63].
 	w.put(uint32(p), 6)
 
 	for _, ch := range [4]func(rgba8) uint8{
@@ -321,11 +352,13 @@ func bc7PackMode7(q [4]rgba8, pbit [4]uint8, idx [16]uint8, p int) [16]byte {
 	}
 
 	part := &bc7PartitionSets[0][p]
+
 	for i := range 16 {
 		bits := 2
 		if part[i]&0x80 != 0 {
 			bits = 1
 		}
+
 		w.put(uint32(idx[i]), bits)
 	}
 

@@ -48,8 +48,10 @@ func encodeBlockBC7(block [16]rgba8, opts EncodeOptions) [16]byte {
 		if n >= 8 { // channel-rotation search is reserved for higher quality
 			rotations = 4
 		}
+
 		b5, e5 := encodeBC7Mode5(block, rotations)
 		consider(b5, e5, true)
+
 		b4, e4 := encodeBC7Mode4(block, rotations)
 		consider(b4, e4, true)
 		consider(encodeBC7Mode7(block, n))
@@ -59,6 +61,7 @@ func encodeBlockBC7(block [16]rgba8, opts EncodeOptions) [16]byte {
 		rank2Order := bc7Rank2SubsetN(&block, n)
 		consider(encodeBC7Mode1WithOrder(block, rank2Order, n))
 		consider(encodeBC7Mode3WithOrder(block, rank2Order, n))
+
 		if n >= 8 { // 3-subset search is reserved for the higher quality levels
 			consider(encodeBC7Mode02(bc7Mode0Params, block, n))
 			consider(encodeBC7Mode02(bc7Mode2Params, block, n))

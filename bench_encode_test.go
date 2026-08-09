@@ -18,13 +18,15 @@ var (
 
 func BenchmarkEncodeBlockBC1(b *testing.B) {
 	block := benchmarkBlockOpaque()
+
 	for _, level := range benchmarkQualityLevels() {
-		level := level
 		b.Run(qualityName(level), func(b *testing.B) {
 			opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: level, AlphaThreshold: 128})
+
 			b.SetBytes(16 * 4)
 			b.ReportAllocs()
 			b.ResetTimer()
+
 			for i := 0; i < b.N; i++ {
 				benchSink8 = encodeBlockBC1WithOptions(block, opts)
 			}
@@ -34,13 +36,15 @@ func BenchmarkEncodeBlockBC1(b *testing.B) {
 
 func BenchmarkEncodeBlockBC3(b *testing.B) {
 	block := benchmarkBlockAlpha()
+
 	for _, level := range benchmarkQualityLevels() {
-		level := level
 		b.Run(qualityName(level), func(b *testing.B) {
 			opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: level, AlphaThreshold: 128})
+
 			b.SetBytes(16 * 4)
 			b.ReportAllocs()
 			b.ResetTimer()
+
 			for i := 0; i < b.N; i++ {
 				benchSink16 = encodeBlockBC3WithOptions(block, opts)
 			}
@@ -51,16 +55,15 @@ func BenchmarkEncodeBlockBC3(b *testing.B) {
 func BenchmarkEncodeImageBC1(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
-		size := size
 		rgba := benchmarkRGBAOpaque(size, size)
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
-				level := level
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
 					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
+
 					for i := 0; i < b.N; i++ {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC1, opts)
 						benchSinkBytes = out
@@ -74,16 +77,15 @@ func BenchmarkEncodeImageBC1(b *testing.B) {
 func BenchmarkEncodeImageBC3(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
-		size := size
 		rgba := benchmarkRGBATranslucent(size, size)
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
-				level := level
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
 					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
+
 					for i := 0; i < b.N; i++ {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC3, opts)
 						benchSinkBytes = out
@@ -103,6 +105,7 @@ func benchmarkSizes() []int {
 	if os.Getenv("BCN_BENCH_LARGE") != "" {
 		sizes = append(sizes, 1024, 2048)
 	}
+
 	return sizes
 }
 
@@ -110,10 +113,13 @@ func qualityName(level int) string {
 	switch level {
 	case QualityLevelFast:
 		return "fast"
+
 	case QualityLevelBalanced:
 		return "balanced"
+
 	case QualityLevelBest:
 		return "best"
+
 	default:
 		return fmt.Sprintf("q%d", level)
 	}
@@ -121,7 +127,8 @@ func qualityName(level int) string {
 
 func benchmarkBlockOpaque() [16]rgba8 {
 	var block [16]rgba8
-	for i := 0; i < 16; i++ {
+
+	for i := range 16 {
 		block[i] = rgba8{
 			r: uint8((i*37 + 11) & 0xFF),
 			g: uint8((i*17 + 53) & 0xFF),
@@ -129,12 +136,14 @@ func benchmarkBlockOpaque() [16]rgba8 {
 			a: 255,
 		}
 	}
+
 	return block
 }
 
 func benchmarkBlockAlpha() [16]rgba8 {
 	var block [16]rgba8
-	for i := 0; i < 16; i++ {
+
+	for i := range 16 {
 		block[i] = rgba8{
 			r: uint8((i*23 + 7) & 0xFF),
 			g: uint8((i*41 + 19) & 0xFF),
@@ -142,14 +151,16 @@ func benchmarkBlockAlpha() [16]rgba8 {
 			a: uint8((i*31 + 5) & 0xFF),
 		}
 	}
+
 	return block
 }
 
 func benchmarkRGBAOpaque(width, height int) []byte {
 	rgba := make([]byte, width*height*4)
 	idx := 0
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
+
+	for y := range height {
+		for x := range width {
 			r := uint8((x*13 + y*7 + 11) & 0xFF)
 			g := uint8((x*3 + y*11 + 29) & 0xFF)
 			b := uint8((x*17 + y*5 + 71) & 0xFF)
@@ -160,14 +171,16 @@ func benchmarkRGBAOpaque(width, height int) []byte {
 			idx += 4
 		}
 	}
+
 	return rgba
 }
 
 func benchmarkRGBATranslucent(width, height int) []byte {
 	rgba := make([]byte, width*height*4)
 	idx := 0
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
+
+	for y := range height {
+		for x := range width {
 			r := uint8((x*13 + y*7 + 11) & 0xFF)
 			g := uint8((x*3 + y*11 + 29) & 0xFF)
 			b := uint8((x*17 + y*5 + 71) & 0xFF)
@@ -179,5 +192,6 @@ func benchmarkRGBATranslucent(width, height int) []byte {
 			idx += 4
 		}
 	}
+
 	return rgba
 }

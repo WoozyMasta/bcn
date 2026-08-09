@@ -87,7 +87,15 @@ func bestAlphaIndices16ASM(_ *[16]uint8, _, _ uint8) (uint64, bool) {
 }
 
 // lsqColorAccumulateASM is unavailable without assembly support.
-func lsqColorAccumulateASM(_ *[16]rgba8, _ *[4]rgba8, _ bool, _ uint8, _ rgbWeightsFP, _ int, _ *[4]int) (lsqColorSums, bool) {
+func lsqColorAccumulateASM(
+	_ *[16]rgba8,
+	_ *[4]rgba8,
+	_ bool,
+	_ uint8,
+	_ rgbWeightsFP,
+	_ int,
+	_ *[4]int,
+) (lsqColorSums, bool) {
 	return lsqColorSums{}, false
 }
 

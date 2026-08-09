@@ -18,6 +18,7 @@ func TestGenerateMipmapsNLimit(t *testing.T) {
 	if len(full) != 4 {
 		t.Fatalf("full mip count: got %d want 4", len(full))
 	}
+
 	assertMipSize(t, full[0], 8, 4)
 	assertMipSize(t, full[1], 4, 2)
 	assertMipSize(t, full[2], 2, 1)
@@ -27,12 +28,14 @@ func TestGenerateMipmapsNLimit(t *testing.T) {
 	if len(one) != 1 {
 		t.Fatalf("max 1 mip count: got %d want 1", len(one))
 	}
+
 	assertMipSize(t, one[0], 8, 4)
 
 	limited := GenerateMipmapsN(img, 3, false)
 	if len(limited) != 3 {
 		t.Fatalf("limited mip count: got %d want 3", len(limited))
 	}
+
 	assertMipSize(t, limited[2], 2, 1)
 
 	overLimit := GenerateMipmapsN(img, 99, false)
@@ -49,10 +52,12 @@ func TestGenerateMipmapsWrapperCompatibility(t *testing.T) {
 	if len(old) != len(next) {
 		t.Fatalf("mip count mismatch: got %d want %d", len(old), len(next))
 	}
+
 	for i := range old {
 		if !old[i].Rect.Eq(next[i].Rect) {
 			t.Fatalf("mip %d rect mismatch: got %v want %v", i, old[i].Rect, next[i].Rect)
 		}
+
 		if !bytes.Equal(old[i].Pix, next[i].Pix) {
 			t.Fatalf("mip %d pixels mismatch", i)
 		}
@@ -95,6 +100,7 @@ func TestGenerateMipmapsNOddAndStrips(t *testing.T) {
 			if len(mips) != len(tc.sizes) {
 				t.Fatalf("mip count: got %d want %d", len(mips), len(tc.sizes))
 			}
+
 			for i, size := range tc.sizes {
 				assertMipSize(t, mips[i], size.X, size.Y)
 			}
@@ -115,6 +121,7 @@ func TestGenerateMipmapsNOddWidthUsesExistingFloorChain(t *testing.T) {
 
 	got := mips[1].NRGBAAt(0, 0)
 	want := color.NRGBA{R: 20, G: 30, B: 40, A: 50}
+
 	if got != want {
 		t.Fatalf("first downscaled pixel: got %+v want %+v", got, want)
 	}
@@ -123,6 +130,7 @@ func TestGenerateMipmapsNOddWidthUsesExistingFloorChain(t *testing.T) {
 func TestGenerateMipmapsNMatchesScalarDownscale(t *testing.T) {
 	img := testMipImage(10, 6)
 	mips := GenerateMipmapsN(img, 2, false)
+
 	if len(mips) != 2 {
 		t.Fatalf("mip count: got %d want 2", len(mips))
 	}
@@ -135,6 +143,7 @@ func TestGenerateMipmapsNMatchesScalarDownscale(t *testing.T) {
 
 func assertMipSize(t *testing.T, img *image.NRGBA, w, h int) {
 	t.Helper()
+
 	if img.Rect.Dx() != w || img.Rect.Dy() != h {
 		t.Fatalf("mip size: got %dx%d want %dx%d", img.Rect.Dx(), img.Rect.Dy(), w, h)
 	}
@@ -142,8 +151,8 @@ func assertMipSize(t *testing.T, img *image.NRGBA, w, h int) {
 
 func testMipImage(width, height int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
+	for y := range height {
+		for x := range width {
 			i := y*img.Stride + x*4
 			img.Pix[i+0] = uint8((x*17 + y*3 + 5) & 0xFF)
 			img.Pix[i+1] = uint8((x*7 + y*13 + 11) & 0xFF)
@@ -151,6 +160,7 @@ func testMipImage(width, height int) *image.NRGBA {
 			img.Pix[i+3] = uint8((x*11 + y*29 + 31) & 0xFF)
 		}
 	}
+
 	return img
 }
 
@@ -158,18 +168,23 @@ func scalarDownscaleNRGBAForTest(src *image.NRGBA, dstW, dstH int) *image.NRGBA 
 	dst := image.NewNRGBA(image.Rect(0, 0, dstW, dstH))
 	srcW := src.Rect.Dx()
 	srcH := src.Rect.Dy()
-	for y := 0; y < dstH; y++ {
+
+	for y := range dstH {
 		sy0 := y * 2
 		sy1 := sy0 + 1
+
 		if sy1 >= srcH {
 			sy1 = srcH - 1
 		}
-		for x := 0; x < dstW; x++ {
+
+		for x := range dstW {
 			sx0 := x * 2
 			sx1 := sx0 + 1
+
 			if sx1 >= srcW {
 				sx1 = srcW - 1
 			}
+
 			i00 := src.PixOffset(sx0, sy0)
 			i10 := src.PixOffset(sx1, sy0)
 			i01 := src.PixOffset(sx0, sy1)
@@ -181,5 +196,6 @@ func scalarDownscaleNRGBAForTest(src *image.NRGBA, dstW, dstH int) *image.NRGBA 
 			dst.Pix[o+3] = avg4U8(src.Pix[i00+3], src.Pix[i10+3], src.Pix[i01+3], src.Pix[i11+3])
 		}
 	}
+
 	return dst
 }

@@ -19,18 +19,21 @@ func ExampleEncodeImage() {
 	if err != nil {
 		panic(err)
 	}
+
 	decoded, err := bcn.DecodeImage(blocks, width, height, bcn.FormatBC1)
 	if err != nil {
 		panic(err)
 	}
 
 	fmt.Println(len(blocks), decoded.Bounds())
+
 	// Output:
 	// 8 (0,0)-(4,4)
 }
 
 func ExampleEncodeDDSWithOptions() {
 	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+
 	dds, err := bcn.EncodeDDSWithOptions([]image.Image{img}, bcn.FormatBC3, &bcn.EncodeOptions{
 		GenerateMipmaps: true,
 	})
@@ -39,11 +42,13 @@ func ExampleEncodeDDSWithOptions() {
 	}
 
 	var dst bytes.Buffer
+
 	if err := dds.Write(&dst); err != nil {
 		panic(err)
 	}
 
 	fmt.Println(dds.Format, len(dds.Faces), len(dds.Faces[0].Mipmaps), dst.Len() > 0)
+
 	// Output:
 	// BC3 1 3 true
 }
@@ -61,12 +66,14 @@ func ExampleEncodeBC6H() {
 	if err != nil {
 		panic(err)
 	}
+
 	decoded, err := bcn.DecodeBC6H(blocks, width, height, false)
 	if err != nil {
 		panic(err)
 	}
 
 	fmt.Println(len(blocks), len(decoded))
+
 	// Output:
 	// 16 48
 }

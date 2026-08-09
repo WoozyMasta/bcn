@@ -55,6 +55,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 		switch format {
 		case FormatRGBA8:
 			copy(dst, data[:expected])
+
 			return nil
 
 		case FormatBGRA8:
@@ -64,6 +65,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[i+2] = data[i]
 				dst[i+3] = data[i+3]
 			}
+
 			return nil
 
 		case FormatBGRX8:
@@ -73,6 +75,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[i+2] = data[i]
 				dst[i+3] = 255
 			}
+
 			return nil
 
 		case FormatR8:
@@ -83,6 +86,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[out+2] = value
 				dst[out+3] = 255
 			}
+
 			return nil
 
 		case FormatRG8:
@@ -93,17 +97,19 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[out+2] = 0
 				dst[out+3] = 255
 			}
+
 			return nil
 
 		case FormatR8S:
 			for i, value := range data[:expected] {
 				out := i * 4
-				value = u8FromSNORM(int(int8(value))) // #nosec G115 -- reinterpret raw SNORM byte.
+				value = u8FromSNORM(int(int8(value))) // #nosec G115 // reinterpret raw SNORM byte.
 				dst[out] = value
 				dst[out+1] = value
 				dst[out+2] = value
 				dst[out+3] = 255
 			}
+
 			return nil
 
 		case FormatA8:
@@ -114,6 +120,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[out+2] = 0
 				dst[out+3] = value
 			}
+
 			return nil
 
 		case FormatRGB565:
@@ -124,13 +131,16 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[outOffset+2] = unormToU8(pixel&0x1f, 31)
 				dst[outOffset+3] = 255
 			}
+
 			return nil
 
 		case FormatRGB8:
 			for src, outOffset := 0, 0; src < expected; src, outOffset = src+3, outOffset+4 {
 				copy(dst[outOffset:outOffset+3], data[src:src+3])
+
 				dst[outOffset+3] = 255
 			}
+
 			return nil
 
 		case FormatBGR8:
@@ -140,6 +150,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[outOffset+2] = data[src]
 				dst[outOffset+3] = 255
 			}
+
 			return nil
 
 		case FormatRGBA5551:
@@ -150,6 +161,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[outOffset+2] = unormToU8(pixel&0x1f, 31)
 				dst[outOffset+3] = unormToU8(pixel>>15, 1)
 			}
+
 			return nil
 
 		case FormatRGBA4444:
@@ -160,16 +172,18 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[outOffset+2] = unormToU8(pixel&0xf, 15)
 				dst[outOffset+3] = unormToU8(pixel>>12, 15)
 			}
+
 			return nil
 
 		case FormatRG8S:
 			for i := 0; i < expected; i += 2 {
 				out := i * 2
-				dst[out] = u8FromSNORM(int(int8(data[i])))     // #nosec G115 -- reinterpret raw SNORM byte.
-				dst[out+1] = u8FromSNORM(int(int8(data[i+1]))) // #nosec G115 -- reinterpret raw SNORM byte.
+				dst[out] = u8FromSNORM(int(int8(data[i])))     // #nosec G115 // reinterpret raw SNORM byte.
+				dst[out+1] = u8FromSNORM(int(int8(data[i+1]))) // #nosec G115 // reinterpret raw SNORM byte.
 				dst[out+2] = 0
 				dst[out+3] = 255
 			}
+
 			return nil
 
 		case FormatRGB10A2:
@@ -180,6 +194,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 				dst[outOffset+2] = unorm10ToU8(uint16((pixel >> 20) & 0x3ff))
 				dst[outOffset+3] = unorm2ToU8(uint8(pixel >> 30))
 			}
+
 			return nil
 
 		default:
@@ -189,6 +204,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 
 	bx := (width + 3) / 4
 	by := (height + 3) / 4
+
 	if len(data) < bx*by*blockSize {
 		return ErrInsufficientData
 	}
@@ -202,6 +218,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 			workers = runtime.GOMAXPROCS(0)
 		}
 	}
+
 	if workers > totalBlocks {
 		workers = totalBlocks
 	}
@@ -210,12 +227,15 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 	if totalBlocks >= parallelMinBlocks && workers > 1 {
 		// Split block-space into contiguous ranges to keep writes non-overlapping.
 		pool := getDecodePool(workers)
+
 		var wg sync.WaitGroup
+
 		wg.Add(workers)
 
 		for w := 0; w < workers; w++ {
 			start := (totalBlocks * w) / workers
 			end := (totalBlocks * (w + 1)) / workers
+
 			pool.jobs <- decodeJob{
 				start:  start,
 				end:    end,
@@ -230,6 +250,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 		}
 
 		wg.Wait()
+
 		return nil
 	}
 
@@ -272,6 +293,7 @@ func encodedBlocksSize(rgba []byte, width, height int, format Format) (int, erro
 	if width <= 0 || height <= 0 {
 		return 0, ErrInvalidDimensions
 	}
+
 	if len(rgba) != width*height*4 {
 		return 0, ErrInvalidRGBALength
 	}
@@ -297,15 +319,18 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 	if err != nil {
 		return err
 	}
+
 	if len(dst) < n {
 		return ErrBufferTooSmall
 	}
+
 	out := dst[:n]
 
 	if !format.isCompressed() {
 		switch format {
 		case FormatRGBA8:
 			copy(out, rgba)
+
 			return nil
 
 		case FormatBGRA8:
@@ -315,6 +340,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 				out[i+2] = rgba[i]
 				out[i+3] = rgba[i+3]
 			}
+
 			return nil
 
 		case FormatBGRX8:
@@ -324,12 +350,14 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 				out[i+2] = rgba[i]
 				out[i+3] = 255
 			}
+
 			return nil
 
 		case FormatR8:
 			for src, dst := 0, 0; src < len(rgba); src, dst = src+4, dst+1 {
 				out[dst] = rgba[src]
 			}
+
 			return nil
 
 		case FormatRG8:
@@ -337,18 +365,21 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 				out[dst] = rgba[src]
 				out[dst+1] = rgba[src+1]
 			}
+
 			return nil
 
 		case FormatR8S:
 			for src, dst := 0, 0; src < len(rgba); src, dst = src+4, dst+1 {
-				out[dst] = byte(int8(snormFromU8(rgba[src]))) // #nosec G115 -- SNORM value is in [-127,127].
+				out[dst] = byte(int8(snormFromU8(rgba[src]))) // #nosec G115 // SNORM value is in [-127,127].
 			}
+
 			return nil
 
 		case FormatA8:
 			for src, dst := 0, 0; src < len(rgba); src, dst = src+4, dst+1 {
 				out[dst] = rgba[src+3]
 			}
+
 			return nil
 
 		case FormatRGB565:
@@ -358,12 +389,14 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 					u8ToUNORM(rgba[src+2], 31)
 				binary.LittleEndian.PutUint16(out[dst:], pixel)
 			}
+
 			return nil
 
 		case FormatRGB8:
 			for src, dst := 0, 0; src < len(rgba); src, dst = src+4, dst+3 {
 				copy(out[dst:dst+3], rgba[src:src+3])
 			}
+
 			return nil
 
 		case FormatBGR8:
@@ -372,6 +405,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 				out[dst+1] = rgba[src+1]
 				out[dst+2] = rgba[src]
 			}
+
 			return nil
 
 		case FormatRGBA5551:
@@ -382,6 +416,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 					u8ToUNORM(rgba[src+2], 31)
 				binary.LittleEndian.PutUint16(out[dst:], pixel)
 			}
+
 			return nil
 
 		case FormatRGBA4444:
@@ -392,13 +427,15 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 					u8ToUNORM(rgba[src+2], 15)
 				binary.LittleEndian.PutUint16(out[dst:], pixel)
 			}
+
 			return nil
 
 		case FormatRG8S:
 			for src, dst := 0, 0; src < len(rgba); src, dst = src+4, dst+2 {
-				out[dst] = byte(int8(snormFromU8(rgba[src])))     // #nosec G115 -- SNORM value is in [-127,127].
-				out[dst+1] = byte(int8(snormFromU8(rgba[src+1]))) // #nosec G115 -- SNORM value is in [-127,127].
+				out[dst] = byte(int8(snormFromU8(rgba[src])))     // #nosec G115 // SNORM value is in [-127,127].
+				out[dst+1] = byte(int8(snormFromU8(rgba[src+1]))) // #nosec G115 // SNORM value is in [-127,127].
 			}
+
 			return nil
 
 		case FormatRGB10A2:
@@ -409,6 +446,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 					uint32(u8ToUNORM2(rgba[src+3]))<<30
 				binary.LittleEndian.PutUint32(out[dst:], pixel)
 			}
+
 			return nil
 
 		default:
@@ -425,6 +463,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 	if workers == 0 {
 		workers = runtime.GOMAXPROCS(0)
 	}
+
 	if workers > totalBlocks {
 		workers = totalBlocks
 	}
@@ -433,12 +472,15 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 	if totalBlocks >= parallelMinBlocks && workers > 1 {
 		// Encode worker ranges directly into preallocated output block slices.
 		pool := getEncodePool(workers)
+
 		var wg sync.WaitGroup
+
 		wg.Add(workers)
 
 		for w := 0; w < workers; w++ {
 			start := (totalBlocks * w) / workers
 			end := (totalBlocks * (w + 1)) / workers
+
 			pool.jobs <- encodeJob{
 				start:   start,
 				end:     end,
@@ -454,6 +496,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 		}
 
 		wg.Wait()
+
 		return nil
 	}
 
@@ -462,30 +505,30 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 
 // u8ToUNORM10 maps an 8-bit normalized value to 10 bits with nearest rounding.
 func u8ToUNORM10(v byte) uint16 {
-	return uint16((uint32(v)*1023 + 127) / 255) // #nosec G115 -- result is in [0,1023].
+	return uint16((uint32(v)*1023 + 127) / 255) // #nosec G115 // result is in [0,1023].
 }
 
 // unorm10ToU8 maps a 10-bit normalized value to 8 bits with nearest rounding.
 func unorm10ToU8(v uint16) byte {
-	return byte((uint32(v&0x3ff)*255 + 511) / 1023) // #nosec G115 -- result is in [0,255].
+	return byte((uint32(v&0x3ff)*255 + 511) / 1023) // #nosec G115 // result is in [0,255].
 }
 
 // u8ToUNORM2 maps an 8-bit normalized value to 2 bits with nearest rounding.
 func u8ToUNORM2(v byte) uint8 {
-	return uint8((uint16(v)*3 + 127) / 255) // #nosec G115 -- result is in [0,3].
+	return uint8((uint16(v)*3 + 127) / 255) // #nosec G115 // result is in [0,3].
 }
 
 // unorm2ToU8 maps a 2-bit normalized value to 8 bits with nearest rounding.
 func unorm2ToU8(v uint8) byte {
-	return byte((uint16(v&3)*255 + 1) / 3) // #nosec G115 -- result is in [0,255].
+	return byte((uint16(v&3)*255 + 1) / 3) // #nosec G115 // result is in [0,255].
 }
 
 // u8ToUNORM maps an 8-bit normalized value to limit with nearest rounding.
 func u8ToUNORM(v byte, limit uint16) uint16 {
-	return uint16((uint32(v)*uint32(limit) + 127) / 255) // #nosec G115 -- result is in [0,limit].
+	return uint16((uint32(v)*uint32(limit) + 127) / 255) // #nosec G115 // result is in [0,limit].
 }
 
 // unormToU8 maps a normalized value in [0,limit] to 8 bits with nearest rounding.
 func unormToU8(v, limit uint16) byte {
-	return byte((uint32(v)*255 + uint32(limit)/2) / uint32(limit)) // #nosec G115 -- result is in [0,255].
+	return byte((uint32(v)*255 + uint32(limit)/2) / uint32(limit)) // #nosec G115 // result is in [0,255].
 }

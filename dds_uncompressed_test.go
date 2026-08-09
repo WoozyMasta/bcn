@@ -13,25 +13,31 @@ import (
 
 func TestDDSUncompressedRGBA(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
+
 	ds, err := EncodeDDS(img, FormatRGBA8)
 	if err != nil {
 		t.Fatalf("encode dds: %v", err)
 	}
+
 	buf := &bytes.Buffer{}
 	if err := ds.Write(buf); err != nil {
 		t.Fatalf("write dds: %v", err)
 	}
+
 	read, err := ReadDDS(bytes.NewReader(buf.Bytes()))
 	if err != nil {
 		t.Fatalf("read dds: %v", err)
 	}
+
 	if read.Format != FormatRGBA8 {
 		t.Fatalf("expected rgba8")
 	}
+
 	decoded, err := DecodeImage(read.Faces[0].Mipmaps[0], read.Width, read.Height, read.Format)
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
+
 	for i := 0; i < len(decoded.Pix); i += 4 {
 		if decoded.Pix[i] != 10 || decoded.Pix[i+1] != 20 || decoded.Pix[i+2] != 30 || decoded.Pix[i+3] != 40 {
 			t.Fatalf("pixel mismatch")
@@ -41,25 +47,31 @@ func TestDDSUncompressedRGBA(t *testing.T) {
 
 func TestDDSUncompressedBGRA(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 5, G: 15, B: 25, A: 255})
+
 	ds, err := EncodeDDS(img, FormatBGRA8)
 	if err != nil {
 		t.Fatalf("encode dds: %v", err)
 	}
+
 	buf := &bytes.Buffer{}
 	if err := ds.Write(buf); err != nil {
 		t.Fatalf("write dds: %v", err)
 	}
+
 	read, err := ReadDDS(bytes.NewReader(buf.Bytes()))
 	if err != nil {
 		t.Fatalf("read dds: %v", err)
 	}
+
 	if read.Format != FormatBGRA8 {
 		t.Fatalf("expected bgra8")
 	}
+
 	decoded, err := DecodeImage(read.Faces[0].Mipmaps[0], read.Width, read.Height, read.Format)
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
+
 	for i := 0; i < len(decoded.Pix); i += 4 {
 		if decoded.Pix[i] != 5 || decoded.Pix[i+1] != 15 || decoded.Pix[i+2] != 25 || decoded.Pix[i+3] != 255 {
 			t.Fatalf("pixel mismatch")
@@ -69,17 +81,21 @@ func TestDDSUncompressedBGRA(t *testing.T) {
 
 func TestDDSUncompressedBGRX(t *testing.T) {
 	img := SolidImage(1, 1, color.NRGBA{R: 5, G: 15, B: 25, A: 40})
+
 	ds, err := EncodeDDS(img, FormatBGRX8)
 	if err != nil {
 		t.Fatalf("encode dds: %v", err)
 	}
+
 	if got := ds.Faces[0].Mipmaps[0]; !bytes.Equal(got, []byte{25, 15, 5, 255}) {
 		t.Fatalf("encoded pixel = %v, want [25 15 5 255]", got)
 	}
 
 	// Write must also normalize caller-provided BGRX payloads.
 	ds.Faces[0].Mipmaps[0][3] = 1
+
 	var buf bytes.Buffer
+
 	if err := ds.Write(&buf); err != nil {
 		t.Fatalf("write dds: %v", err)
 	}
@@ -88,9 +104,11 @@ func TestDDSUncompressedBGRX(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read dds: %v", err)
 	}
+
 	if read.Format != FormatBGRX8 {
 		t.Fatalf("format = %s, want BGRX8", read.Format)
 	}
+
 	if got := read.Faces[0].Mipmaps[0]; !bytes.Equal(got, []byte{25, 15, 5, 255}) {
 		t.Fatalf("stored pixel = %v, want [25 15 5 255]", got)
 	}
@@ -113,21 +131,26 @@ func TestDDSUncompressedR8RG8(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EncodeDDS: %v", err)
 			}
+
 			if got := ds.Faces[0].Mipmaps[0]; !bytes.Equal(got, tt.data) {
 				t.Fatalf("encoded data = %v, want %v", got, tt.data)
 			}
 
 			var buf bytes.Buffer
+
 			if err := ds.Write(&buf); err != nil {
 				t.Fatalf("Write: %v", err)
 			}
+
 			read, err := ReadDDS(&buf)
 			if err != nil {
 				t.Fatalf("ReadDDS: %v", err)
 			}
+
 			if read.Format != tt.format {
 				t.Fatalf("format = %s, want %s", read.Format, tt.format)
 			}
+
 			if got := read.Faces[0].Mipmaps[0]; !bytes.Equal(got, tt.data) {
 				t.Fatalf("stored data = %v, want %v", got, tt.data)
 			}
@@ -136,6 +159,7 @@ func TestDDSUncompressedR8RG8(t *testing.T) {
 			if err != nil {
 				t.Fatalf("DecodeImage: %v", err)
 			}
+
 			if got := [4]byte(decoded.Pix[:4]); got != tt.pixel {
 				t.Fatalf("pixel = %v, want %v", got, tt.pixel)
 			}
@@ -160,25 +184,31 @@ func TestDDSUncompressedR8SRG8S(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EncodeDDS: %v", err)
 			}
+
 			if got := ds.Faces[0].Mipmaps[0]; !bytes.Equal(got, tt.data) {
 				t.Fatalf("encoded data = %v, want %v", got, tt.data)
 			}
 
 			var buf bytes.Buffer
+
 			if err := ds.Write(&buf); err != nil {
 				t.Fatalf("Write: %v", err)
 			}
+
 			read, err := ReadDDS(&buf)
 			if err != nil {
 				t.Fatalf("ReadDDS: %v", err)
 			}
+
 			if read.Format != tt.format {
 				t.Fatalf("format = %s, want %s", read.Format, tt.format)
 			}
+
 			decoded, err := DecodeImage(read.Faces[0].Mipmaps[0], read.Width, read.Height, read.Format)
 			if err != nil {
 				t.Fatalf("DecodeImage: %v", err)
 			}
+
 			if got := [4]byte(decoded.Pix[:4]); got != tt.pixel {
 				t.Fatalf("pixel = %v, want %v", got, tt.pixel)
 			}
@@ -188,30 +218,37 @@ func TestDDSUncompressedR8SRG8S(t *testing.T) {
 
 func TestDDSUncompressedA8(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
+
 	ds, err := EncodeDDS(img, FormatA8)
 	if err != nil {
 		t.Fatalf("EncodeDDS: %v", err)
 	}
+
 	wantData := []byte{40, 40, 40, 40, 40, 40}
 	if got := ds.Faces[0].Mipmaps[0]; !bytes.Equal(got, wantData) {
 		t.Fatalf("encoded data = %v, want %v", got, wantData)
 	}
 
 	var buf bytes.Buffer
+
 	if err := ds.Write(&buf); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
+
 	read, err := ReadDDS(&buf)
 	if err != nil {
 		t.Fatalf("ReadDDS: %v", err)
 	}
+
 	if read.Format != FormatA8 {
 		t.Fatalf("format = %s, want A8", read.Format)
 	}
+
 	decoded, err := DecodeImage(read.Faces[0].Mipmaps[0], read.Width, read.Height, read.Format)
 	if err != nil {
 		t.Fatalf("DecodeImage: %v", err)
 	}
+
 	if got := [4]byte(decoded.Pix[:4]); got != [4]byte{0, 0, 0, 40} {
 		t.Fatalf("pixel = %v, want [0 0 0 40]", got)
 	}
@@ -236,6 +273,7 @@ func TestPacked16EncodeDecode(t *testing.T) {
 			if err != nil {
 				t.Fatalf("DecodeImage: %v", err)
 			}
+
 			want := [4]byte{tt.pixel.R, tt.pixel.G, tt.pixel.B, tt.pixel.A}
 			if got := [4]byte(decoded.Pix[:4]); got != want {
 				t.Fatalf("pixel = %v, want %v", got, want)
@@ -245,6 +283,7 @@ func TestPacked16EncodeDecode(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EncodeImage: %v", err)
 			}
+
 			if !bytes.Equal(encoded, tt.data) {
 				t.Fatalf("encoded data = %v, want %v", encoded, tt.data)
 			}
@@ -268,6 +307,7 @@ func TestRGB8BGR8DDSAndKTX(t *testing.T) {
 			if err != nil {
 				t.Fatalf("DecodeImage: %v", err)
 			}
+
 			if got := [4]byte(decoded.Pix[:4]); got != [4]byte{10, 20, 30, 255} {
 				t.Fatalf("pixel = %v, want [10 20 30 255]", got)
 			}
@@ -276,17 +316,22 @@ func TestRGB8BGR8DDSAndKTX(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EncodeDDS: %v", err)
 			}
+
 			if got := ds.Faces[0].Mipmaps[0]; !bytes.Equal(got, tt.data) {
 				t.Fatalf("DDS data = %v, want %v", got, tt.data)
 			}
+
 			var ddsBuf bytes.Buffer
+
 			if err := ds.Write(&ddsBuf); err != nil {
 				t.Fatalf("DDS Write: %v", err)
 			}
+
 			readDDS, err := ReadDDS(&ddsBuf)
 			if err != nil {
 				t.Fatalf("ReadDDS: %v", err)
 			}
+
 			if readDDS.Format != tt.format {
 				t.Fatalf("DDS format = %v, want %v", readDDS.Format, tt.format)
 			}
@@ -295,17 +340,22 @@ func TestRGB8BGR8DDSAndKTX(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EncodeKTX: %v", err)
 			}
+
 			var ktxBuf bytes.Buffer
+
 			if err := ktx.Write(&ktxBuf); err != nil {
 				t.Fatalf("KTX Write: %v", err)
 			}
+
 			readKTX, err := ReadKTX(&ktxBuf)
 			if err != nil {
 				t.Fatalf("ReadKTX: %v", err)
 			}
+
 			if readKTX.Format != tt.format {
 				t.Fatalf("KTX format = %v, want %v", readKTX.Format, tt.format)
 			}
+
 			if got := readKTX.Faces[0].Mipmaps[0]; !bytes.Equal(got, tt.data) {
 				t.Fatalf("KTX data = %v, want %v", got, tt.data)
 			}
@@ -315,6 +365,7 @@ func TestRGB8BGR8DDSAndKTX(t *testing.T) {
 
 func TestRGB10A2EncodeDecode(t *testing.T) {
 	const packed = uint32(0xA02003FF) // R=1023, G=0, B=514, A=2.
+
 	data := make([]byte, 4)
 	binary.LittleEndian.PutUint32(data, packed)
 
@@ -322,6 +373,7 @@ func TestRGB10A2EncodeDecode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeImage: %v", err)
 	}
+
 	if got := [4]byte(decoded.Pix[:4]); got != [4]byte{255, 0, 128, 170} {
 		t.Fatalf("decoded pixel = %v, want [255 0 128 170]", got)
 	}
@@ -330,6 +382,7 @@ func TestRGB10A2EncodeDecode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EncodeImage: %v", err)
 	}
+
 	if got := binary.LittleEndian.Uint32(encoded); got != packed {
 		t.Fatalf("encoded pixel = %#08x, want %#08x", got, packed)
 	}
@@ -362,6 +415,7 @@ func TestDDSDX10UncompressedRead(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
+
 			for _, value := range []any{
 				uint32(DDSMagic),
 				&DDSHeader{
@@ -383,12 +437,14 @@ func TestDDSDX10UncompressedRead(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+
 			buf.Write(tt.payload)
 
 			d, err := ReadDDS(&buf)
 			if err != nil {
 				t.Fatalf("ReadDDS: %v", err)
 			}
+
 			if d.Format != tt.format {
 				t.Fatalf("format = %s, want %s", d.Format, tt.format)
 			}
@@ -397,28 +453,39 @@ func TestDDSDX10UncompressedRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("DecodeImage: %v", err)
 			}
+
 			want := [4]byte{10, 20, 30, 40}
+
 			switch tt.format {
 			case FormatBGRX8:
 				want[3] = 255
+
 				if got := d.Faces[0].Mipmaps[0][3]; got != 255 {
 					t.Fatalf("stored X = %d, want 255", got)
 				}
+
 			case FormatR8:
 				want = [4]byte{10, 10, 10, 255}
+
 			case FormatRG8:
 				want = [4]byte{10, 20, 0, 255}
+
 			case FormatRGB10A2:
 				want = [4]byte{255, 0, 128, 170}
+
 			case FormatR8S:
 				want = [4]byte{0, 0, 0, 255}
+
 			case FormatRG8S:
 				want = [4]byte{0, 255, 0, 255}
+
 			case FormatA8:
 				want = [4]byte{0, 0, 0, 40}
+
 			case FormatRGB565, FormatRGBA5551, FormatRGBA4444:
 				want = [4]byte{255, 0, 0, 255}
 			}
+
 			if got := [4]byte(img.Pix[:4]); got != want {
 				t.Fatalf("pixel = %v, want %v", got, want)
 			}

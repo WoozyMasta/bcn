@@ -12,28 +12,36 @@ package bcn
 func findMinMaxGeneric(block [16]rgba8) (rgba8, rgba8) {
 	minC := rgba8{255, 255, 255, 255}
 	maxC := rgba8{0, 0, 0, 0}
+
 	for _, c := range block {
 		if c.r < minC.r {
 			minC.r = c.r
 		}
+
 		if c.g < minC.g {
 			minC.g = c.g
 		}
+
 		if c.b < minC.b {
 			minC.b = c.b
 		}
+
 		if c.a < minC.a {
 			minC.a = c.a
 		}
+
 		if c.r > maxC.r {
 			maxC.r = c.r
 		}
+
 		if c.g > maxC.g {
 			maxC.g = c.g
 		}
+
 		if c.b > maxC.b {
 			maxC.b = c.b
 		}
+
 		if c.a > maxC.a {
 			maxC.a = c.a
 		}

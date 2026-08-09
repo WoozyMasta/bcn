@@ -24,8 +24,11 @@ func bc7ExpandMode6(q rgba8, pbit uint8) rgba8 {
 // choosing the P-bit that minimizes the RGBA round-trip error
 // (the P-bit is the common LSB of all four channels).
 func bc7QuantizeMode6(c rgba8) (rgba8, uint8) {
-	var best rgba8
-	var bestPBit uint8
+	var (
+		best     rgba8
+		bestPBit uint8
+	)
+
 	bestErr := -1
 
 	for pb := range 2 {
@@ -36,12 +39,12 @@ func bc7QuantizeMode6(c rgba8) (rgba8, uint8) {
 			a: bc7Store7(c.a, pb),
 		}
 
-		// #nosec G115 -- pb is 0 or 1.
+		// #nosec G115 // pb is 0 or 1.
 		dec := bc7ExpandMode6(q, uint8(pb))
 		if e := bc7SSE(c, dec); bestErr < 0 || e < bestErr {
 			bestErr = e
 			best = q
-			// #nosec G115 -- pb is 0 or 1.
+			// #nosec G115 // pb is 0 or 1.
 			bestPBit = uint8(pb)
 		}
 	}
@@ -53,7 +56,9 @@ func bc7QuantizeMode6(c rgba8) (rgba8, uint8) {
 // for a mode 6 endpoint pair (expanded to 8 bits).
 func bc7Mode6Palette(e0, e1 rgba8) [16]rgba8 {
 	var pal [16]rgba8
+
 	w := bc7Weight4[:]
+
 	for i := range 16 {
 		pal[i] = rgba8{
 			r: bc7Interpolate(int32(e0.r), int32(e1.r), w, i),
@@ -74,11 +79,13 @@ func bc7Mode6Indices(block [16]rgba8, pal *[16]rgba8) ([16]uint8, int) {
 	}
 
 	var idx [16]uint8
+
 	total := 0
 
 	for i, px := range block {
 		best := 0
 		bestErr := bc7SSE(px, pal[0])
+
 		for k := 1; k < 16; k++ {
 			if e := bc7SSE(px, pal[k]); e < bestErr {
 				bestErr = e
@@ -86,7 +93,7 @@ func bc7Mode6Indices(block [16]rgba8, pal *[16]rgba8) ([16]uint8, int) {
 			}
 		}
 
-		// #nosec G115 -- best is in [0,15].
+		// #nosec G115 // best is in [0,15].
 		idx[i] = uint8(best)
 		total += bestErr
 	}
@@ -98,8 +105,10 @@ func bc7Mode6Indices(block [16]rgba8, pal *[16]rgba8) ([16]uint8, int) {
 // using the least-squares solver, with beta taken from the BC7 weight table.
 // ok is false on a degenerate distribution (all texels share one weight).
 func bc7Mode6LSQ(block [16]rgba8, idx *[16]uint8) (rgba8, rgba8, bool) {
-	var saa, sbb, sab int
-	var sap, sbp [4]int
+	var (
+		saa, sbb, sab int
+		sap, sbp      [4]int
+	)
 
 	// TODO(avo): per-texel weight lookup + accumulation is the hot loop.
 	for i, px := range block {
@@ -109,6 +118,7 @@ func bc7Mode6LSQ(block [16]rgba8, idx *[16]uint8) (rgba8, rgba8, bool) {
 		sbb += b * b
 		sab += a * b
 		ch := [4]int{int(px.r), int(px.g), int(px.b), int(px.a)}
+
 		for c := range 4 {
 			sap[c] += a * ch[c]
 			sbp[c] += b * ch[c]
@@ -121,8 +131,10 @@ func bc7Mode6LSQ(block [16]rgba8, idx *[16]uint8) (rgba8, rgba8, bool) {
 	}
 
 	var e0, e1 rgba8
+
 	dst0 := [4]*uint8{&e0.r, &e0.g, &e0.b, &e0.a}
 	dst1 := [4]*uint8{&e1.r, &e1.g, &e1.b, &e1.a}
+
 	for c := range 4 {
 		v0, v1 := lsqSolvePair(64, saa, sbb, sab, sap[c], sbp[c], denom)
 		*dst0[c] = clampU8(v0)
@@ -144,16 +156,19 @@ func encodeBC7Mode6(block [16]rgba8) ([16]byte, int) {
 
 	// Iterate assign -> least-squares refit -> quantize, keeping the best.
 	const maxIters = 16
+
 	for range maxIters {
 		nc0, nc1, ok := bc7Mode6LSQ(block, &idx)
 		if !ok {
 			break
 		}
+
 		nq0, np0 := bc7QuantizeMode6(nc0)
 		nq1, np1 := bc7QuantizeMode6(nc1)
 
 		npal := bc7Mode6Palette(bc7ExpandMode6(nq0, np0), bc7ExpandMode6(nq1, np1))
 		nIdx, err := bc7Mode6Indices(block, &npal)
+
 		if err >= bestErr {
 			break
 		}
@@ -161,6 +176,7 @@ func encodeBC7Mode6(block [16]rgba8) ([16]byte, int) {
 		bestErr = err
 		q0, p0, q1, p1 = nq0, np0, nq1, np1
 		idx = nIdx
+
 		if bestErr == 0 {
 			break
 		}
@@ -184,6 +200,7 @@ func encodeBC7Mode6(block [16]rgba8) ([16]byte, int) {
 // The layout mirrors the reference decoder.
 func bc7PackMode6(q0 rgba8, p0 uint8, q1 rgba8, p1 uint8, idx *[16]uint8) [16]byte {
 	var w bptcWriter
+
 	w.put(1<<6, 7) // mode 6: six zero bits then the set bit
 	w.put(uint32(q0.r), 7)
 	w.put(uint32(q1.r), 7)
@@ -196,8 +213,10 @@ func bc7PackMode6(q0 rgba8, p0 uint8, q1 rgba8, p1 uint8, idx *[16]uint8) [16]by
 	w.put(uint32(p0), 1)
 	w.put(uint32(p1), 1)
 	w.put(uint32(idx[0]), 3)
+
 	for i := 1; i < 16; i++ {
 		w.put(uint32(idx[i]), 4)
 	}
+
 	return w.bytes()
 }

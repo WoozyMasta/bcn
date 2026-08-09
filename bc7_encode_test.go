@@ -13,14 +13,17 @@ import (
 // roundTripPSNR encodes and decodes one buffer and returns its RGB PSNR.
 func roundTripPSNR(t *testing.T, rgba []byte, w, h int, format Format) float64 {
 	t.Helper()
+
 	enc, err := encodeBlocksWithOptions(rgba, w, h, format, &EncodeOptions{Workers: 1})
 	if err != nil {
 		t.Fatalf("%s encode: %v", format, err)
 	}
+
 	dec, err := decodeBlocksWithOptions(enc, w, h, format, &DecodeOptions{Workers: 1})
 	if err != nil {
 		t.Fatalf("%s decode: %v", format, err)
 	}
+
 	return rgbPSNR(rgba, dec)
 }
 
@@ -28,12 +31,14 @@ func roundTripPSNR(t *testing.T, rgba []byte, w, h int, format Format) float64 {
 // on a smooth block (where a single subset is sufficient).
 func TestBC7EncodeQuality(t *testing.T) {
 	var rgba [64]byte
+
 	for i := range 16 {
 		rgba[i*4+0] = uint8(i * 4)
 		rgba[i*4+1] = uint8(i * 3)
 		rgba[i*4+2] = uint8(100 + i*2)
 		rgba[i*4+3] = 255
 	}
+
 	if p := roundTripPSNR(t, rgba[:], 4, 4, FormatBC7); p < 45 {
 		t.Errorf("smooth block PSNR %.2f dB too low", p)
 	}
@@ -44,10 +49,12 @@ func TestBC7EncodeQuality(t *testing.T) {
 func bc7DecodeSSE(block [16]rgba8, enc [16]byte) int {
 	dec := decodeBlockBC7(enc[:])
 	total := 0
+
 	for i := range 16 {
 		o := i * 4
 		total += bc7SSE(block[i], rgba8{dec[o], dec[o+1], dec[o+2], dec[o+3]})
 	}
+
 	return total
 }
 
@@ -56,14 +63,18 @@ func bc7DecodeSSE(block [16]rgba8, enc [16]byte) int {
 // A mismatch means the packing or quantization disagrees with the decoder.
 func TestBC7EncoderSelfConsistent(t *testing.T) {
 	var grad, region, alpha [16]rgba8
+
 	for i := range 16 {
 		grad[i] = rgba8{uint8(i * 16), uint8(i * 8), uint8(100 + i*4), 255}
 		region[i] = rgba8{50, 50, 200, 255}
+
 		if i%4 < 2 {
 			region[i] = rgba8{200, 50, 50, 255}
 		}
+
 		alpha[i] = rgba8{uint8(i * 12), 80, uint8(200 - i*10), uint8(i * 16)}
 	}
+
 	blocks := map[string][16]rgba8{"gradient": grad, "region": region, "alpha": alpha}
 
 	for name, blk := range blocks {
@@ -72,24 +83,31 @@ func TestBC7EncoderSelfConsistent(t *testing.T) {
 		if b, e := encodeBC7Mode6(blk); bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode6: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
+
 		if b, e := encodeBC7Mode5(blk, 4); bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode5: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
+
 		if b, e, ok := encodeBC7Mode1WithOrder(blk, rank2Order, 16); ok && bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode1: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
+
 		if b, e, ok := encodeBC7Mode7(blk, 16); ok && bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode7: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
+
 		if b, e, ok := encodeBC7Mode02(bc7Mode0Params, blk, 16); ok && bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode0: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
+
 		if b, e, ok := encodeBC7Mode02(bc7Mode2Params, blk, 64); ok && bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode2: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
+
 		if b, e, ok := encodeBC7Mode3WithOrder(blk, rank2Order, 16); ok && bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode3: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
+
 		if b, e := encodeBC7Mode4(blk, 4); bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode4: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
@@ -107,6 +125,7 @@ func TestBC7Mode6IndicesASMMatchesScalar(t *testing.T) {
 
 	wantIdx, wantErr := bc7Mode6IndicesScalarForTest(block, &pal)
 	gotIdx, gotErr, ok := bc7Mode6IndicesASM(&block, &pal)
+
 	if !ok {
 		t.Skip("BC7 mode 6 AVX2 kernel unavailable")
 	}
@@ -114,6 +133,7 @@ func TestBC7Mode6IndicesASMMatchesScalar(t *testing.T) {
 	if gotErr != wantErr {
 		t.Fatalf("total error: got %d want %d", gotErr, wantErr)
 	}
+
 	if gotIdx != wantIdx {
 		t.Fatalf("indices: got %v want %v", gotIdx, wantIdx)
 	}
@@ -123,19 +143,24 @@ func TestBC7Mode6IndicesASMMatchesScalar(t *testing.T) {
 // so the assembly wrapper can be tested without calling the accelerated path.
 func bc7Mode6IndicesScalarForTest(block [16]rgba8, pal *[16]rgba8) ([16]uint8, int) {
 	var idx [16]uint8
+
 	total := 0
+
 	for i, px := range block {
 		best := 0
 		bestErr := bc7SSE(px, pal[0])
+
 		for k := 1; k < 16; k++ {
 			if e := bc7SSE(px, pal[k]); e < bestErr {
 				bestErr = e
 				best = k
 			}
 		}
-		idx[i] = uint8(best) // #nosec G115 -- best is in [0,15].
+
+		idx[i] = uint8(best) // #nosec G115 // best is in [0,15].
 		total += bestErr
 	}
+
 	return idx, total
 }
 
@@ -150,6 +175,7 @@ func TestBC7Color4LSQASMMatchesScalar(t *testing.T) {
 
 	want := bc7Color4LSQScalarSumsForTest(&block, &pal)
 	got, ok := bc7Color4LSQASM(&block, &pal)
+
 	if !ok {
 		t.Skip("BC7 color4 AVX2 LSQ kernel unavailable")
 	}
@@ -163,6 +189,7 @@ func TestBC7Color4LSQASMMatchesScalar(t *testing.T) {
 // so the assembly wrapper can be checked independently from the production path.
 func bc7Color4LSQScalarSumsForTest(block *[16]rgba8, pal *[4]rgba8) lsqColorSums {
 	var sums lsqColorSums
+
 	for i := range 16 {
 		idx, _ := bc7Color5Nearest(block[i], pal)
 		b := int(bc7Weight2[idx])
@@ -177,6 +204,7 @@ func bc7Color4LSQScalarSumsForTest(block *[16]rgba8, pal *[4]rgba8) lsqColorSums
 		sums.sbpG += b * int(block[i].g)
 		sums.sbpB += b * int(block[i].b)
 	}
+
 	return sums
 }
 
@@ -200,10 +228,12 @@ func TestBC7SubsetEvalASMMatchesScalar(t *testing.T) {
 
 	for _, p := range []int{0, 13, 34} {
 		part := bc7PartitionSets[0][p]
+
 		for _, tc := range cases {
 			for _, subset := range []uint8{0, 1} {
 				wantSums, wantErr := bc7SubsetEvalScalarForTest(&block, &part, subset, tc.pal, tc.weights)
 				gotSums, gotErr, ok := bc7SubsetEvalASM(&block, &part, subset, tc.pal, tc.weights)
+
 				if !ok {
 					t.Skip("BC7 subset-eval AVX2 kernel unavailable")
 				}
@@ -211,6 +241,7 @@ func TestBC7SubsetEvalASMMatchesScalar(t *testing.T) {
 				if gotSums != wantSums {
 					t.Fatalf("p=%d %s subset=%d sums: got %+v want %+v", p, tc.name, subset, gotSums, wantSums)
 				}
+
 				if gotErr != wantErr {
 					t.Fatalf("p=%d %s subset=%d error: got %d want %d", p, tc.name, subset, gotErr, wantErr)
 				}
@@ -221,9 +252,17 @@ func TestBC7SubsetEvalASMMatchesScalar(t *testing.T) {
 
 // bc7SubsetEvalScalarForTest mirrors the partition-mode kernel:
 // masked nearest-of-N RGB search with least-squares accumulation and error sum.
-func bc7SubsetEvalScalarForTest(block *[16]rgba8, part *[16]uint8, subset uint8, pal []rgba8, weights []int32) (lsqColorSums, int) {
+func bc7SubsetEvalScalarForTest(
+	block *[16]rgba8,
+	part *[16]uint8,
+	subset uint8,
+	pal []rgba8,
+	weights []int32,
+) (lsqColorSums, int) {
 	var s lsqColorSums
+
 	total := 0
+
 	for i := range 16 {
 		if part[i]&0x03 != subset {
 			continue
@@ -231,6 +270,7 @@ func bc7SubsetEvalScalarForTest(block *[16]rgba8, part *[16]uint8, subset uint8,
 
 		idx := 0
 		bestErr := bc7RGBErr(block[i], pal[0])
+
 		for k := 1; k < len(pal); k++ {
 			if e := bc7RGBErr(block[i], pal[k]); e < bestErr {
 				bestErr, idx = e, k
@@ -241,6 +281,7 @@ func bc7SubsetEvalScalarForTest(block *[16]rgba8, part *[16]uint8, subset uint8,
 		if idx < len(weights) {
 			b = int(weights[idx])
 		}
+
 		a := 64 - b
 		s.saa += a * a
 		s.sbb += b * b
@@ -268,6 +309,7 @@ func TestBC7Mode7SubsetEvalASMMatchesScalar(t *testing.T) {
 		for _, subset := range []uint8{0, 1} {
 			wantSums, wantErr := bc7Mode7SubsetEvalScalarForTest(&block, &part, subset, &pal)
 			gotSums, gotErr, ok := bc7Mode7SubsetEvalASM(&block, &part, subset, &pal)
+
 			if !ok {
 				t.Skip("BC7 mode 7 subset-eval AVX2 kernel unavailable")
 			}
@@ -275,6 +317,7 @@ func TestBC7Mode7SubsetEvalASMMatchesScalar(t *testing.T) {
 			if gotSums != wantSums {
 				t.Fatalf("p=%d subset=%d sums: got %+v want %+v", p, subset, gotSums, wantSums)
 			}
+
 			if gotErr != wantErr {
 				t.Fatalf("p=%d subset=%d error: got %d want %d", p, subset, gotErr, wantErr)
 			}
@@ -284,9 +327,16 @@ func TestBC7Mode7SubsetEvalASMMatchesScalar(t *testing.T) {
 
 // bc7Mode7SubsetEvalScalarForTest mirrors the mode 7 kernel:
 // masked nearest-of-4 RGBA search with full RGBA least-squares accumulation and error sum.
-func bc7Mode7SubsetEvalScalarForTest(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[4]rgba8) (bc7Mode7Sums, int) {
+func bc7Mode7SubsetEvalScalarForTest(
+	block *[16]rgba8,
+	part *[16]uint8,
+	subset uint8,
+	pal *[4]rgba8,
+) (bc7Mode7Sums, int) {
 	var s bc7Mode7Sums
+
 	total := 0
+
 	for i := range 16 {
 		if part[i]&0x03 != subset {
 			continue
@@ -294,6 +344,7 @@ func bc7Mode7SubsetEvalScalarForTest(block *[16]rgba8, part *[16]uint8, subset u
 
 		idx := 0
 		bestErr := bc7SSE(block[i], pal[0])
+
 		for k := 1; k < 4; k++ {
 			if e := bc7SSE(block[i], pal[k]); e < bestErr {
 				bestErr, idx = e, k
@@ -306,10 +357,12 @@ func bc7Mode7SubsetEvalScalarForTest(block *[16]rgba8, part *[16]uint8, subset u
 		s.sbb += b * b
 		s.sab += a * b
 		ch := [4]int{int(block[i].r), int(block[i].g), int(block[i].b), int(block[i].a)}
+
 		for c := range 4 {
 			s.sap[c] += a * ch[c]
 			s.sbp[c] += b * ch[c]
 		}
+
 		total += bestErr
 	}
 
@@ -325,6 +378,7 @@ func TestBC7Rank2SubsetNMatchesFullPrefix(t *testing.T) {
 	for _, n := range []int{0, 1, 4, 8, 16, 32, 64, 128} {
 		got := bc7Rank2SubsetN(&block, n)
 		limit := min(max(n, 0), 64)
+
 		for i := range limit {
 			if got[i] != full[i] {
 				t.Fatalf("n=%d index=%d: got partition %d want %d", n, i, got[i], full[i])
@@ -343,6 +397,7 @@ func TestBC7Rank3SubsetNMatchesFullPrefix(t *testing.T) {
 		for _, n := range []int{0, 1, 4, 8, 16, 32, 64, 128} {
 			got := bc7Rank3SubsetN(&block, numParts, n)
 			limit := min(min(max(n, 0), numParts), 64)
+
 			for i := range limit {
 				if got[i] != full[i] {
 					t.Fatalf("numParts=%d n=%d index=%d: got partition %d want %d", numParts, n, i, got[i], full[i])
@@ -357,7 +412,9 @@ func TestBC7Rank3SubsetNMatchesFullPrefix(t *testing.T) {
 // reaching near-lossless quality.
 func TestBC7EncodeTwoRegions(t *testing.T) {
 	const w, h = 4, 4
+
 	rgba := make([]byte, w*h*4)
+
 	for y := range h {
 		for x := range w {
 			i := (y*w + x) * 4
@@ -366,9 +423,11 @@ func TestBC7EncodeTwoRegions(t *testing.T) {
 			} else {
 				rgba[i+0], rgba[i+1], rgba[i+2] = 50, 50, 200
 			}
+
 			rgba[i+3] = 255
 		}
 	}
+
 	if p := roundTripPSNR(t, rgba, w, h, FormatBC7); p < 45 {
 		t.Errorf("two-region block PSNR %.2f dB too low (partition mode not selected?)", p)
 	}
@@ -378,10 +437,12 @@ func TestBC7EncodeTwoRegions(t *testing.T) {
 // (BC7 mode 6 has 8-bit endpoints and 4-bit indices vs BC1-style color).
 func TestBC7EncodeBeatsBC3(t *testing.T) {
 	const w, h = 64, 64
+
 	for _, scenario := range []string{"opaque", "translucent"} {
 		rgba := goldenImage(scenario)
 		bc7 := roundTripPSNR(t, rgba, w, h, FormatBC7)
 		bc3 := roundTripPSNR(t, rgba, w, h, FormatBC3)
+
 		if bc7 < bc3-0.25 {
 			t.Errorf("%s: BC7 PSNR %.2f dB below BC3 %.2f dB", scenario, bc7, bc3)
 		}
@@ -390,18 +451,23 @@ func TestBC7EncodeBeatsBC3(t *testing.T) {
 
 func TestBC7EncodeSolid(t *testing.T) {
 	const w, h = 8, 8
+
 	rgba := make([]byte, w*h*4)
+
 	for i := 0; i < len(rgba); i += 4 {
 		rgba[i+0], rgba[i+1], rgba[i+2], rgba[i+3] = 200, 100, 60, 255
 	}
+
 	enc, err := encodeBlocksWithOptions(rgba, w, h, FormatBC7, &EncodeOptions{Workers: 1})
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
+
 	dec, err := decodeBlocksWithOptions(enc, w, h, FormatBC7, &DecodeOptions{Workers: 1})
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
+
 	for i := 0; i < len(dec); i += 4 {
 		if dec[i] != 200 || dec[i+1] != 100 || dec[i+2] != 60 {
 			t.Fatalf("pixel %d = %v, want RGB {200 100 60}", i/4, dec[i:i+3])
@@ -412,9 +478,11 @@ func TestBC7EncodeSolid(t *testing.T) {
 // TestBC7DDSWriteReadRoundTrip exercises the DDS DX10 BC7 write/read path.
 func TestBC7DDSWriteReadRoundTrip(t *testing.T) {
 	const w, h = 16, 16
+
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+
+	for y := range h {
+		for x := range w {
 			i := y*img.Stride + x*4
 			img.Pix[i+0] = uint8(x * 16)
 			img.Pix[i+1] = uint8(y * 16)
@@ -429,6 +497,7 @@ func TestBC7DDSWriteReadRoundTrip(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
+
 	if err := dds.Write(&buf); err != nil {
 		t.Fatalf("DDS write: %v", err)
 	}
@@ -437,9 +506,11 @@ func TestBC7DDSWriteReadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDDS: %v", err)
 	}
+
 	if got.Format != FormatBC7 || got.Width != w || got.Height != h {
 		t.Fatalf("DDS header: fmt=%s %dx%d", got.Format, got.Width, got.Height)
 	}
+
 	if !bytes.Equal(got.Faces[0].Mipmaps[0], dds.Faces[0].Mipmaps[0]) {
 		t.Fatalf("payload mismatch after DDS round trip")
 	}

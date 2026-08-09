@@ -25,6 +25,7 @@ func TestDDSDX10BCSRGBRead(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
+
 			for _, value := range []any{
 				uint32(DDSMagic),
 				&DDSHeader{
@@ -46,12 +47,14 @@ func TestDDSDX10BCSRGBRead(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+
 			buf.Write(make([]byte, tt.size))
 
 			d, err := ReadDDS(&buf)
 			if err != nil {
 				t.Fatalf("ReadDDS: %v", err)
 			}
+
 			if d.Format != tt.format {
 				t.Fatalf("format = %s, want %s", d.Format, tt.format)
 			}

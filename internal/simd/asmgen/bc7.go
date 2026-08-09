@@ -31,7 +31,7 @@ type bc7Consts struct {
 func genBC7Consts() bc7Consts {
 	indices := GLOBL("bc7IndexConsts", RODATA|NOPTR)
 	for i := range 16 {
-		DATA(i*4, U32(uint32(i))) // #nosec G115 -- i is in [0,15].
+		DATA(i*4, U32(uint32(i))) // #nosec G115 // i is in [0,15].
 	}
 
 	return bc7Consts{indices: indices}

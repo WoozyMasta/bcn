@@ -37,9 +37,18 @@ type lsqColorSums struct {
 // least-squares fitting. seedErr is the current block error of (c0, c1);
 // candidates are accepted only when they strictly improve it.
 // The returned pair is ordered per hasAlpha (4-color when opaque, 3-color when alpha).
-func lsqColorRefine(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshold uint8, w rgbWeightsFP, iters int, seedErr int64) (uint16, uint16) {
+func lsqColorRefine(
+	block [16]rgba8,
+	c0, c1 uint16,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	w rgbWeightsFP,
+	iters int,
+	seedErr int64,
+) (uint16, uint16) {
 	bestC0, bestC1 := c0, c1
 	bestErr := seedErr
+
 	if bestErr == 0 {
 		return bestC0, bestC1
 	}
@@ -62,6 +71,7 @@ func lsqColorRefine(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshol
 
 		bestErr = err
 		bestC0, bestC1 = nc0, nc1
+
 		if bestErr == 0 {
 			break
 		}
@@ -75,12 +85,19 @@ func lsqColorRefine(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshol
 // quantized back to RGB565.
 // ok is false when the index distribution is degenerate (no usable span),
 // in which case the caller keeps the previous endpoints.
-func lsqColorSolve(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshold uint8, w rgbWeightsFP) (uint16, uint16, bool) {
+func lsqColorSolve(
+	block [16]rgba8,
+	c0, c1 uint16,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	w rgbWeightsFP,
+) (uint16, uint16, bool) {
 	palette := bc1Palette(c0, c1)
 
 	d := 3
 	betaNum := &colorBetaNum4
 	limit := 4
+
 	if hasAlpha {
 		d = 2
 		betaNum = &colorBetaNum3
@@ -108,8 +125,18 @@ func lsqColorSolve(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshold
 }
 
 // lsqColorAccumulateGeneric is the scalar reference for BC1 LSQ index assignment and accumulation.
-func lsqColorAccumulateGeneric(block [16]rgba8, palette *[4]rgba8, hasAlpha bool, alphaThreshold uint8, w rgbWeightsFP, d int, betaNum *[4]int, limit int) lsqColorSums {
+func lsqColorAccumulateGeneric(
+	block [16]rgba8,
+	palette *[4]rgba8,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	w rgbWeightsFP,
+	d int,
+	betaNum *[4]int,
+	limit int,
+) lsqColorSums {
 	var sums lsqColorSums
+
 	for _, px := range block {
 		if hasAlpha && px.a < alphaThreshold {
 			continue
@@ -173,6 +200,7 @@ type lsqAlphaSums struct {
 func lsqAlphaRefine(alpha [16]uint8, a0, a1 uint8, iters int) (uint8, uint8) {
 	bestA0, bestA1 := a0, a1
 	bestErr := alphaBlockError(alpha, bestA0, bestA1, maxAlphaErr)
+
 	if bestErr == 0 {
 		return bestA0, bestA1
 	}
@@ -182,9 +210,11 @@ func lsqAlphaRefine(alpha [16]uint8, a0, a1 uint8, iters int) (uint8, uint8) {
 		if !ok {
 			break
 		}
+
 		if na0 < na1 {
 			na0, na1 = na1, na0
 		}
+
 		if na0 == na1 || (na0 == bestA0 && na1 == bestA1) {
 			break
 		}
@@ -196,6 +226,7 @@ func lsqAlphaRefine(alpha [16]uint8, a0, a1 uint8, iters int) (uint8, uint8) {
 
 		bestErr = err
 		bestA0, bestA1 = na0, na1
+
 		if bestErr == 0 {
 			break
 		}
@@ -230,6 +261,7 @@ func lsqAlphaSolve(alpha [16]uint8, a0, a1 uint8) (uint8, uint8, bool) {
 // lsqAlphaAccumulateGeneric is the scalar reference for BC3/BC4 LSQ index assignment and accumulation.
 func lsqAlphaAccumulateGeneric(alpha [16]uint8, palette *[8]uint8) lsqAlphaSums {
 	var sums lsqAlphaSums
+
 	for _, s := range alpha {
 		idx := bestAlphaIndex(palette, s)
 		b := alphaBetaNum[idx]

@@ -33,19 +33,23 @@ func GenerateMipmapsN(img image.Image, maxMipmaps int, useSRGB bool) []*image.NR
 	w := base.Rect.Dx()
 	h := base.Rect.Dy()
 	mipCount := fullMipCount(w, h)
+
 	if maxMipmaps > 0 && maxMipmaps < mipCount {
 		mipCount = maxMipmaps
 	}
 
 	mips := make([]*image.NRGBA, 1, mipCount)
 	mips[0] = base
+
 	for len(mips) < mipCount {
 		if w > 1 {
 			w >>= 1
 		}
+
 		if h > 1 {
 			h >>= 1
 		}
+
 		base = downscaleNRGBAInto(nil, base, w, h, useSRGB)
 		mips = append(mips, base)
 	}
@@ -63,6 +67,7 @@ func GenerateMipmapsInto(dst []*image.NRGBA, img image.Image, maxMipmaps int, us
 	w := base.Rect.Dx()
 	h := base.Rect.Dy()
 	mipCount := fullMipCount(w, h)
+
 	if maxMipmaps > 0 && maxMipmaps < mipCount {
 		mipCount = maxMipmaps
 	}
@@ -74,18 +79,22 @@ func GenerateMipmapsInto(dst []*image.NRGBA, img image.Image, maxMipmaps int, us
 	if cap(out) < mipCount {
 		out = make([]*image.NRGBA, 0, mipCount)
 	}
+
 	out = append(out, base)
 
 	for len(out) < mipCount {
 		if w > 1 {
 			w >>= 1
 		}
+
 		if h > 1 {
 			h >>= 1
 		}
 
 		i := len(out)
+
 		var reuse *image.NRGBA
+
 		if i < len(dst) {
 			reuse = dst[i]
 		}
@@ -100,13 +109,16 @@ func GenerateMipmapsInto(dst []*image.NRGBA, img image.Image, maxMipmaps int, us
 
 func fullMipCount(w, h int) int {
 	count := 1
+
 	for w > 1 || h > 1 {
 		if w > 1 {
 			w >>= 1
 		}
+
 		if h > 1 {
 			h >>= 1
 		}
+
 		count++
 	}
 
@@ -121,12 +133,14 @@ func toNRGBA(img image.Image) *image.NRGBA {
 
 	b := img.Bounds()
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+
 	if nrgba, ok := img.(*image.NRGBA); ok {
 		for y := 0; y < b.Dy(); y++ {
 			srcOff := nrgba.PixOffset(b.Min.X, b.Min.Y+y)
 			dstOff := y * out.Stride
 			copy(out.Pix[dstOff:dstOff+b.Dx()*4], nrgba.Pix[srcOff:srcOff+b.Dx()*4])
 		}
+
 		return out
 	}
 
@@ -136,10 +150,12 @@ func toNRGBA(img image.Image) *image.NRGBA {
 			dstOff := y * out.Stride
 			copy(out.Pix[dstOff:dstOff+b.Dx()*4], rgba.Pix[srcOff:srcOff+b.Dx()*4])
 		}
+
 		return out
 	}
 
 	idx := 0
+
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			r, g, b, a := img.At(x, y).RGBA()
@@ -168,8 +184,10 @@ func downscaleNRGBAInto(dst, src *image.NRGBA, dstW, dstH int, useSRGB bool) *im
 	} else {
 		dst = image.NewNRGBA(image.Rect(0, 0, dstW, dstH))
 	}
+
 	srcW := src.Rect.Dx()
 	srcH := src.Rect.Dy()
+
 	if useSRGB {
 		initGamma()
 	}
@@ -177,13 +195,16 @@ func downscaleNRGBAInto(dst, src *image.NRGBA, dstW, dstH int, useSRGB bool) *im
 	for y := range dstH {
 		sy0 := y * 2
 		sy1 := sy0 + 1
+
 		if sy1 >= srcH {
 			sy1 = srcH - 1
 		}
+
 		row0 := src.PixOffset(src.Rect.Min.X, src.Rect.Min.Y+sy0)
 		row1 := src.PixOffset(src.Rect.Min.X, src.Rect.Min.Y+sy1)
 		dstOff := y * dst.Stride
 		x0 := 0
+
 		if !useSRGB && srcW > 1 {
 			n := dstW &^ 1
 			if downscaleNRGBARow2xASM(dst.Pix[dstOff:], src.Pix[row0:], src.Pix[row1:], n) {
@@ -194,9 +215,11 @@ func downscaleNRGBAInto(dst, src *image.NRGBA, dstW, dstH int, useSRGB bool) *im
 		for x := x0; x < dstW; x++ {
 			sx0 := x * 2
 			sx1 := sx0 + 1
+
 			if sx1 >= srcW {
 				sx1 = srcW - 1
 			}
+
 			i00 := row0 + sx0*4
 			i10 := row0 + sx1*4
 			i01 := row1 + sx0*4
@@ -221,7 +244,7 @@ func downscaleNRGBAInto(dst, src *image.NRGBA, dstW, dstH int, useSRGB bool) *im
 }
 
 func avg4U8(a, b, c, d uint8) uint8 {
-	// #nosec G115 -- max ((255*4)+2)>>2 = 255, always fits uint8.
+	// #nosec G115 // max ((255*4)+2)>>2 = 255, always fits uint8.
 	return uint8((uint32(a) + uint32(b) + uint32(c) + uint32(d) + 2) >> 2)
 }
 
@@ -246,7 +269,9 @@ func initGamma() {
 
 		for i := range len(linearToSRGB) {
 			v := float64(i) / float64(len(linearToSRGB)-1)
+
 			var s float64
+
 			if v <= 0.0031308 {
 				s = v * 12.92
 			} else {
@@ -272,6 +297,7 @@ func clampIndex(v float64) int {
 
 	maxIdx := float64(len(linearToSRGB) - 1)
 	idx := int(math.Round(v * maxIdx))
+
 	if idx < 0 {
 		return 0
 	}

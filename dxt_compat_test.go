@@ -12,18 +12,18 @@ func TestDXTCompatibilityAliases(t *testing.T) {
 	}
 
 	var (
-		_ func([]byte, int, int) ([]byte, error)                 = EncodeDXT1
-		_ func([]byte, int, int) ([]byte, error)                 = DecodeDXT1
-		_ func([]byte, int, int, *EncodeOptions) ([]byte, error) = EncodeDXT1WithOptions
-		_ func([]byte, int, int, *DecodeOptions) ([]byte, error) = DecodeDXT1WithOptions
-		_ func([]byte, int, int) ([]byte, error)                 = EncodeDXT3
-		_ func([]byte, int, int) ([]byte, error)                 = DecodeDXT3
-		_ func([]byte, int, int, *EncodeOptions) ([]byte, error) = EncodeDXT3WithOptions
-		_ func([]byte, int, int, *DecodeOptions) ([]byte, error) = DecodeDXT3WithOptions
-		_ func([]byte, int, int) ([]byte, error)                 = EncodeDXT5
-		_ func([]byte, int, int) ([]byte, error)                 = DecodeDXT5
-		_ func([]byte, int, int, *EncodeOptions) ([]byte, error) = EncodeDXT5WithOptions
-		_ func([]byte, int, int, *DecodeOptions) ([]byte, error) = DecodeDXT5WithOptions
+		_ = EncodeDXT1
+		_ = DecodeDXT1
+		_ = EncodeDXT1WithOptions
+		_ = DecodeDXT1WithOptions
+		_ = EncodeDXT3
+		_ = DecodeDXT3
+		_ = EncodeDXT3WithOptions
+		_ = DecodeDXT3WithOptions
+		_ = EncodeDXT5
+		_ = DecodeDXT5
+		_ = EncodeDXT5WithOptions
+		_ = DecodeDXT5WithOptions
 	)
 
 	if KTXGLCompressedRGBS3TCDXT1 != KTXGLCompressedRGBS3TCBC1 ||

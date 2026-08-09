@@ -37,10 +37,12 @@ func DecodeBC6HFloat32WithOptions(data []byte, width, height int, signed bool, o
 	if err != nil {
 		return nil, err
 	}
+
 	f := make([]float32, len(h))
 	for i, v := range h {
 		f[i] = float16ToFloat32(v)
 	}
+
 	return f, nil
 }
 
@@ -53,9 +55,11 @@ func decodeBlocksBC6H(data []byte, width, height int, signed bool, opts *DecodeO
 	bx := (width + 3) / 4
 	by := (height + 3) / 4
 	totalBlocks := bx * by
+
 	if len(data) < totalBlocks*16 {
 		return nil, ErrInsufficientData
 	}
+
 	_ = by
 
 	out := make([]uint16, width*height*3)
@@ -64,25 +68,32 @@ func decodeBlocksBC6H(data []byte, width, height int, signed bool, opts *DecodeO
 	if opts != nil && opts.Workers > 0 {
 		workers = opts.Workers
 	}
+
 	if workers > totalBlocks {
 		workers = totalBlocks
 	}
 
 	if workers <= 1 || totalBlocks < 256*workers {
 		decodeRangeBC6H(data, out, width, height, bx, 0, totalBlocks, signed)
+
 		return out, nil
 	}
 
 	var wg sync.WaitGroup
+
 	wg.Add(workers)
+
 	for w := 0; w < workers; w++ {
 		start := (totalBlocks * w) / workers
 		end := (totalBlocks * (w + 1)) / workers
+
 		go func(s, e int) {
 			defer wg.Done()
+
 			decodeRangeBC6H(data, out, width, height, bx, s, e, signed)
 		}(start, end)
 	}
+
 	wg.Wait()
 
 	return out, nil
@@ -97,8 +108,10 @@ func decodeRangeBC6H(data []byte, out []uint16, width, height, bx, start, end in
 	for range end - start {
 		block := decodeBlockBC6H(data[pos:pos+16], signed)
 		storeBlockHDR(out, width, height, x, y, &block)
+
 		pos += 16
 		x++
+
 		if x == bx {
 			x = 0
 			y++
@@ -110,6 +123,7 @@ func decodeRangeBC6H(data []byte, out []uint16, width, height, bx, start, end in
 func storeBlockHDR(dst []uint16, width, height, bx, by int, block *[48]uint16) {
 	baseX := bx * 4
 	baseY := by * 4
+
 	for row := range 4 {
 		py := baseY + row
 		if py >= height {
@@ -135,7 +149,9 @@ func storeBlockHDR(dst []uint16, width, height, bx, by int, block *[48]uint16) {
 // as required by BC6H modes 13-14 for the high endpoint bits.
 func bptcReadBitsR(r *bptcReader, n int) uint32 {
 	bits := r.read(n)
+
 	var result uint32
+
 	for range n {
 		result = (result << 1) | (bits & 1)
 		bits >>= 1
@@ -147,6 +163,7 @@ func bptcReadBitsR(r *bptcReader, n int) uint32 {
 // bc6hExtendSign sign-extends val from bits to a full int.
 func bc6hExtendSign(val, bits int) int {
 	m := 1 << uint(bits-1)
+
 	return (val ^ m) - m
 }
 
@@ -166,9 +183,11 @@ func bc6hUnquantize(val, bits int, signed bool) int {
 		if bits >= 15 {
 			return val
 		}
+
 		if val == 0 {
 			return 0
 		}
+
 		if val == (1<<uint(bits))-1 {
 			return 0xFFFF
 		}
@@ -185,15 +204,20 @@ func bc6hUnquantize(val, bits int, signed bool) int {
 		s = 1
 		val = -val
 	}
+
 	var unq int
+
 	switch {
 	case val == 0:
 		unq = 0
+
 	case val >= (1<<uint(bits-1))-1:
 		unq = 0x7FFF
+
 	default:
 		unq = ((val << 15) + 0x4000) >> uint(bits-1)
 	}
+
 	if s != 0 {
 		unq = -unq
 	}
@@ -217,7 +241,9 @@ func bc6hFinishUnquantize(val int, signed bool) uint16 {
 	} else {
 		val = (val * 31) >> 5
 	}
+
 	var s uint16
+
 	if val < 0 {
 		s = 0x8000
 		val = -val
@@ -231,6 +257,7 @@ func bc6hFinishUnquantize(val int, signed bool) uint16 {
 // signed selects BC6H_SF16 (true) or BC6H_UF16 (false).
 func decodeBlockBC6H(data []byte, signed bool) [48]uint16 {
 	var out [48]uint16
+
 	r := newBPTCReader(data)
 
 	var rr, gg, bb [4]int
@@ -540,6 +567,7 @@ func decodeBlockBC6H(data []byte, signed bool) [48]uint16 {
 	if mode >= 10 {
 		numPartitions = 0
 	}
+
 	endpointCount := (numPartitions + 1) * 2
 
 	actualBitsW := bc6hActualBitsCount[0][mode]
@@ -574,7 +602,9 @@ func decodeBlockBC6H(data []byte, signed bool) [48]uint16 {
 	}
 
 	var weights []int
+
 	indexBitsBase := 3
+
 	if mode >= 10 {
 		weights = bc6hAWeight4[:]
 		indexBitsBase = 4
@@ -583,9 +613,11 @@ func decodeBlockBC6H(data []byte, signed bool) [48]uint16 {
 	}
 
 	texel := 0
+
 	for row := range 4 {
 		for col := range 4 {
 			var partitionSet int
+
 			if mode >= 10 {
 				if row == 0 && col == 0 {
 					partitionSet = 128
@@ -598,6 +630,7 @@ func decodeBlockBC6H(data []byte, signed bool) [48]uint16 {
 			if partitionSet&0x80 != 0 {
 				indexBits--
 			}
+
 			subset := partitionSet & 0x01
 			index := int(r.read(indexBits))
 			epI := subset * 2

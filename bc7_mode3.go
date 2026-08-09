@@ -19,13 +19,16 @@ func bc7ExpandMode3(q rgba8, pbit uint8) rgba8 {
 // bc7QuantMode3 quantizes one RGB endpoint to 7 bits per channel,
 // choosing the per-endpoint P-bit that minimizes the round-trip error.
 func bc7QuantMode3(c rgba8) (rgba8, uint8) {
-	var best rgba8
-	var bestPBit uint8
+	var (
+		best     rgba8
+		bestPBit uint8
+	)
+
 	bestErr := -1
 
 	for pb := range 2 {
 		q := rgba8{r: bc7Store7(c.r, pb), g: bc7Store7(c.g, pb), b: bc7Store7(c.b, pb)}
-		// #nosec G115 -- pb is 0 or 1.
+		// #nosec G115 // pb is 0 or 1.
 		pbit := uint8(pb)
 		if e := bc7RGBErr(bc7ExpandMode3(q, pbit), c); bestErr < 0 || e < bestErr {
 			bestErr, best, bestPBit = e, q, pbit
@@ -38,6 +41,7 @@ func bc7QuantMode3(c rgba8) (rgba8, uint8) {
 // bc7Mode3Palette builds the 4 interpolated RGB colors for an endpoint pair.
 func bc7Mode3Palette(e0, e1 rgba8) [4]rgba8 {
 	var pal [4]rgba8
+
 	w := bc7Weight2[:]
 
 	for i := range 4 {
@@ -59,6 +63,7 @@ func bc7Mode3SubsetError(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[
 	}
 
 	total := 0
+
 	for i := range 16 {
 		if part[i]&0x03 != subset {
 			continue
@@ -88,6 +93,7 @@ func bc7Mode3FitSubset(block [16]rgba8, part [16]uint8, subset uint8) (rgba8, rg
 	bestErr := bc7Mode3SubsetError(&block, &part, subset, &pal)
 
 	const maxIters = 8
+
 	for range maxIters {
 		nc0, nc1, ok := bc7SubsetLSQ(&block, &part, subset, pal[:], bc7Weight2[:])
 		if !ok {
@@ -97,6 +103,7 @@ func bc7Mode3FitSubset(block [16]rgba8, part [16]uint8, subset uint8) (rgba8, rg
 		nq0, npb0 := bc7QuantMode3(nc0)
 		nq1, npb1 := bc7QuantMode3(nc1)
 		npal := bc7Mode3Palette(bc7ExpandMode3(nq0, npb0), bc7ExpandMode3(nq1, npb1))
+
 		if err := bc7Mode3SubsetError(&block, &part, subset, &npal); err < bestErr {
 			bestErr, q0, q1, pb0, pb1, pal = err, nq0, nq1, npb0, npb1, npal
 			if bestErr == 0 {
@@ -115,16 +122,19 @@ func bc7Mode3FitSubset(block [16]rgba8, part [16]uint8, subset uint8) (rgba8, rg
 // bc7Mode3Assign assigns every texel its nearest 2-bit index within its subset.
 func bc7Mode3Assign(block [16]rgba8, part [16]uint8, pal [2][4]rgba8) [16]uint8 {
 	var idx [16]uint8
+
 	for i := range 16 {
 		s := part[i] & 0x03
 		best := 0
 		bestErr := bc7RGBErr(block[i], pal[s][0])
+
 		for k := 1; k < 4; k++ {
 			if e := bc7RGBErr(block[i], pal[s][k]); e < bestErr {
 				bestErr, best = e, k
 			}
 		}
-		// #nosec G115 -- best is in [0,3].
+
+		// #nosec G115 // best is in [0,3].
 		idx[i] = uint8(best)
 	}
 
@@ -151,8 +161,9 @@ func encodeBC7Mode3WithOrder(block [16]rgba8, order [64]int, tries int) ([16]byt
 // four per-endpoint P-bits, and 2-bit indices (anchored texels use one fewer bit).
 func bc7PackMode3(q [4]rgba8, pbit [4]uint8, idx [16]uint8, p int) [16]byte {
 	var w bptcWriter
+
 	w.put(1<<3, 4) // mode 3
-	// #nosec G115 -- p is in [0,63].
+	// #nosec G115 // p is in [0,63].
 	w.put(uint32(p), 6)
 
 	for _, ch := range [3]func(rgba8) uint8{
@@ -170,11 +181,13 @@ func bc7PackMode3(q [4]rgba8, pbit [4]uint8, idx [16]uint8, p int) [16]byte {
 	}
 
 	part := &bc7PartitionSets[0][p]
+
 	for i := range 16 {
 		bits := 2
 		if part[i]&0x80 != 0 {
 			bits = 1
 		}
+
 		w.put(uint32(idx[i]), bits)
 	}
 

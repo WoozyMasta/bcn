@@ -12,6 +12,7 @@ import (
 // ReadKTXHeader reads a KTX v1 header (no payload).
 func ReadKTXHeader(r io.Reader) (*KTXHeader, error) {
 	var h KTXHeader
+
 	if err := binary.Read(r, binary.LittleEndian, &h); err != nil {
 		return nil, err
 	}

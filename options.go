@@ -59,6 +59,7 @@ func fixedRGBWeights(rw, gw, bw float64) rgbWeightsFP {
 	}
 
 	s := 1024.0 / sum
+
 	return rgbWeightsFP{
 		r: int32(math.Round(rw * s)),
 		g: int32(math.Round(gw * s)),
@@ -121,6 +122,7 @@ func normalizeEncodeOptions(opts *EncodeOptions) EncodeOptions {
 		out := EncodeOptions{QualityLevel: QualityLevelBalanced, AlphaThreshold: 128}
 		qs := resolveQualitySettings(out)
 		out.qualitySettings = &qs
+
 		return out
 	}
 
@@ -128,24 +130,30 @@ func normalizeEncodeOptions(opts *EncodeOptions) EncodeOptions {
 	if out.AlphaThreshold == 0 {
 		out.AlphaThreshold = 128
 	}
+
 	if out.QualityLevel == 0 {
 		out.QualityLevel = QualityLevelBalanced
 	}
+
 	if out.QualityLevel < qualityLevelMin {
 		out.QualityLevel = qualityLevelMin
 	}
+
 	if out.QualityLevel > qualityLevelMax {
 		out.QualityLevel = qualityLevelMax
 	}
+
 	if out.Refinement != nil {
 		ref := *out.Refinement
 		out.Refinement = &ref
 		normalizeRefinement(out.Refinement)
 	}
+
 	if out.RGBWeights != nil {
 		fp := fixedRGBWeights(out.RGBWeights.R, out.RGBWeights.G, out.RGBWeights.B)
 		out.weightsFP = &fp
 	}
+
 	qs := resolveQualitySettings(out)
 	out.qualitySettings = &qs
 
@@ -167,12 +175,14 @@ func qualitySettingsForOpts(opts EncodeOptions) qualitySettings {
 	if opts.qualitySettings != nil {
 		return *opts.qualitySettings
 	}
+
 	return resolveQualitySettings(opts)
 }
 
 // resolveQualitySettings combines QualityLevel and optional Refinement overrides.
 func resolveQualitySettings(opts EncodeOptions) qualitySettings {
 	var settings qualitySettings
+
 	if opts.QualityLevel == 0 {
 		settings = qualitySettingsFromLevel(QualityLevelBalanced)
 	} else {
@@ -182,6 +192,7 @@ func resolveQualitySettings(opts EncodeOptions) qualitySettings {
 	if settings.colorStep < 1 {
 		settings.colorStep = 1
 	}
+
 	if settings.alphaTries == 0 {
 		settings.alphaTries = settings.colorTries
 	}
@@ -191,16 +202,20 @@ func resolveQualitySettings(opts EncodeOptions) qualitySettings {
 		if ref.UsePCA != nil {
 			settings.usePCA = *ref.UsePCA
 		}
+
 		if ref.ColorTries != nil {
 			settings.colorTries = clampNonNegative(*ref.ColorTries)
 		}
+
 		if ref.AlphaTries != nil {
 			settings.alphaTries = clampNonNegative(*ref.AlphaTries)
 		}
+
 		if ref.ColorStep != nil {
 			step := max(*ref.ColorStep, 1)
 			settings.colorStep = step
 		}
+
 		if ref.LSQIters != nil {
 			settings.lsqIters = clampNonNegative(*ref.LSQIters)
 		}
@@ -217,25 +232,105 @@ func resolveQualitySettings(opts EncodeOptions) qualitySettings {
 func qualitySettingsFromLevel(level int) qualitySettings {
 	switch level {
 	case 1:
-		return qualitySettings{usePCA: false, colorTries: 0, colorStep: 1, alphaTries: 0, lsqIters: 0, bc7Partitions: 0}
+		return qualitySettings{
+			usePCA:        false,
+			colorTries:    0,
+			colorStep:     1,
+			alphaTries:    0,
+			lsqIters:      0,
+			bc7Partitions: 0,
+		}
+
 	case 2:
-		return qualitySettings{usePCA: false, colorTries: 8, colorStep: 1, alphaTries: 8, lsqIters: 2, bc7Partitions: 4}
+		return qualitySettings{
+			usePCA:        false,
+			colorTries:    8,
+			colorStep:     1,
+			alphaTries:    8,
+			lsqIters:      2,
+			bc7Partitions: 4,
+		}
+
 	case 3:
-		return qualitySettings{usePCA: false, colorTries: 16, colorStep: 1, alphaTries: 16, lsqIters: 2, bc7Partitions: 4}
+		return qualitySettings{
+			usePCA:        false,
+			colorTries:    16,
+			colorStep:     1,
+			alphaTries:    16,
+			lsqIters:      2,
+			bc7Partitions: 4,
+		}
+
 	case 4:
-		return qualitySettings{usePCA: false, colorTries: 32, colorStep: 1, alphaTries: 32, lsqIters: 2, bc7Partitions: 8}
+		return qualitySettings{
+			usePCA:        false,
+			colorTries:    32,
+			colorStep:     1,
+			alphaTries:    32,
+			lsqIters:      2,
+			bc7Partitions: 8,
+		}
+
 	case 5:
-		return qualitySettings{usePCA: true, colorTries: 32, colorStep: 1, alphaTries: 32, lsqIters: 2, bc7Partitions: 8}
+		return qualitySettings{
+			usePCA:        true,
+			colorTries:    32,
+			colorStep:     1,
+			alphaTries:    32,
+			lsqIters:      2,
+			bc7Partitions: 8,
+		}
+
 	case 6:
-		return qualitySettings{usePCA: true, colorTries: 64, colorStep: 1, alphaTries: 64, lsqIters: 2, bc7Partitions: 8}
+		return qualitySettings{
+			usePCA:        true,
+			colorTries:    64,
+			colorStep:     1,
+			alphaTries:    64,
+			lsqIters:      2,
+			bc7Partitions: 8,
+		}
+
 	case 7:
-		return qualitySettings{usePCA: true, colorTries: 96, colorStep: 1, alphaTries: 96, lsqIters: 2, bc7Partitions: 16}
+		return qualitySettings{
+			usePCA:        true,
+			colorTries:    96,
+			colorStep:     1,
+			alphaTries:    96,
+			lsqIters:      2,
+			bc7Partitions: 16,
+		}
+
 	case 8:
-		return qualitySettings{usePCA: true, colorTries: 256, colorStep: 2, alphaTries: 256, lsqIters: 4, bc7Partitions: 16}
+		return qualitySettings{
+			usePCA:        true,
+			colorTries:    256,
+			colorStep:     2,
+			alphaTries:    256,
+			lsqIters:      4,
+			bc7Partitions: 16,
+		}
+
 	case 9:
-		return qualitySettings{usePCA: true, colorTries: 384, colorStep: 1, alphaTries: 384, lsqIters: 4, bc7Partitions: 32}
+		return qualitySettings{
+			usePCA:        true,
+			colorTries:    384,
+			colorStep:     1,
+			alphaTries:    384,
+			lsqIters:      4,
+			bc7Partitions: 32,
+		}
+
 	case 10:
-		return qualitySettings{usePCA: true, colorTries: 512, colorStep: 1, alphaTries: 512, lsqIters: 4, bc7Partitions: 64}
+		return qualitySettings{
+			usePCA:        true,
+			colorTries:    512,
+			colorStep:     1,
+			alphaTries:    512,
+			lsqIters:      4,
+			bc7Partitions: 64,
+		}
+
 	default:
 		return qualitySettingsFromLevel(QualityLevelBalanced)
 	}
@@ -246,12 +341,15 @@ func normalizeRefinement(ref *RefinementOptions) {
 	if ref.ColorTries != nil {
 		*ref.ColorTries = clampNonNegative(*ref.ColorTries)
 	}
+
 	if ref.AlphaTries != nil {
 		*ref.AlphaTries = clampNonNegative(*ref.AlphaTries)
 	}
+
 	if ref.ColorStep != nil && *ref.ColorStep < 1 {
 		*ref.ColorStep = 1
 	}
+
 	if ref.LSQIters != nil {
 		*ref.LSQIters = clampNonNegative(*ref.LSQIters)
 	}
@@ -262,6 +360,7 @@ func clampNonNegative(v int) int {
 	if v < 0 {
 		return 0
 	}
+
 	return v
 }
 

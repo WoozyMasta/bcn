@@ -34,6 +34,7 @@ func (k *KTX) IsCubemap() bool {
 // Arrays and 3D textures are rejected.
 func ReadKTX(r io.Reader) (*KTX, error) {
 	var header KTXHeader
+
 	if err := binary.Read(r, binary.LittleEndian, &header); err != nil {
 		return nil, err
 	}
@@ -78,6 +79,7 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 
 	for mip := range mipCount {
 		var imageSize uint32
+
 		if err := binary.Read(r, binary.LittleEndian, &imageSize); err != nil {
 			return nil, err
 		}
@@ -88,6 +90,7 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 				mipW >>= 1
 			}
 		}
+
 		mipH := height
 		if mip > 0 {
 			for i := 0; i < mip && mipH > 1; i++ {
@@ -227,6 +230,7 @@ func (k *KTX) Write(w io.Writer) error {
 	for mip := range mipCount {
 		mipData := k.Faces[0].Mipmaps[mip]
 		imageSize := u32len(len(mipData))
+
 		if k.Format.isCompressed() {
 			if err := binary.Write(w, binary.LittleEndian, imageSize); err != nil {
 				return err
@@ -236,6 +240,7 @@ func (k *KTX) Write(w io.Writer) error {
 			for i := 0; i < mip && mipW > 1; i++ {
 				mipW >>= 1
 			}
+
 			mipH := k.Height
 			for i := 0; i < mip && mipH > 1; i++ {
 				mipH >>= 1
@@ -254,6 +259,7 @@ func (k *KTX) Write(w io.Writer) error {
 				if u32len(len(faceMip)) != imageSize {
 					return ErrMipmapSizeMismatch
 				}
+
 				if _, err := w.Write(faceMip); err != nil {
 					return err
 				}
@@ -262,6 +268,7 @@ func (k *KTX) Write(w io.Writer) error {
 				for i := 0; i < mip && mipW > 1; i++ {
 					mipW >>= 1
 				}
+
 				mipH := k.Height
 				for i := 0; i < mip && mipH > 1; i++ {
 					mipH >>= 1
@@ -306,54 +313,79 @@ func EncodeKTXWithOptions(images []image.Image, format Format, opts *EncodeOptio
 }
 
 // ktxHeaderFormats returns GlType, GlTypeSize, GlFormat, GlInternalFormat, GlBaseInternalFormat for the KTX header.
-func ktxHeaderFormats(format Format) (glType, glTypeSize, glFormat, glInternalFormat, glBaseInternalFormat uint32, err error) {
+func ktxHeaderFormats(
+	format Format,
+) (glType, glTypeSize, glFormat, glInternalFormat, glBaseInternalFormat uint32, err error) {
 	switch format {
 	case FormatBC1:
 		return 0, 1, 0, KTXGLCompressedRGBAS3TCBC1, KTXGLRGBA, nil
+
 	case FormatBC2:
 		return 0, 1, 0, KTXGLCompressedRGBAS3TCBC2, KTXGLRGBA, nil
+
 	case FormatBC3:
 		return 0, 1, 0, KTXGLCompressedRGBAS3TCBC3, KTXGLRGBA, nil
+
 	case FormatBC4:
 		return 0, 1, 0, KTXGLCompressedRedRGTC1, KTXGLRed, nil
+
 	case FormatBC4S:
 		return 0, 1, 0, KTXGLCompressedSignedRedRGTC1, KTXGLRed, nil
+
 	case FormatBC5:
 		return 0, 1, 0, KTXGLCompressedRGRGTC2, KTXGLRG, nil
+
 	case FormatBC5S:
 		return 0, 1, 0, KTXGLCompressedSignedRGRGTC2, KTXGLRG, nil
+
 	case FormatBC7:
 		return 0, 1, 0, KTXGLCompressedRGBABPTCUnorm, KTXGLRGBA, nil
+
 	case FormatBC6HU:
 		return 0, 1, 0, KTXGLCompressedRGBBPTCUnsignedFloat, KTXGLRGB, nil
+
 	case FormatBC6HS:
 		return 0, 1, 0, KTXGLCompressedRGBBPTCSignedFloat, KTXGLRGB, nil
+
 	case FormatRGBA8:
 		return KTXGLUnsignedByte, 1, KTXGLRGBA, KTXGLRGBA8, KTXGLRGBA, nil
+
 	case FormatBGRA8:
 		return KTXGLUnsignedByte, 1, KTXGLBGRA, KTXGLRGBA8, KTXGLRGBA, nil
+
 	case FormatR8:
 		return KTXGLUnsignedByte, 1, KTXGLRed, KTXGLR8, KTXGLRed, nil
+
 	case FormatRG8:
 		return KTXGLUnsignedByte, 1, KTXGLRG, KTXGLRG8, KTXGLRG, nil
+
 	case FormatRGB10A2:
 		return KTXGLUnsignedInt2101010Rev, 4, KTXGLRGBA, KTXGLRGB10A2, KTXGLRGBA, nil
+
 	case FormatR8S:
 		return KTXGLByte, 1, KTXGLRed, KTXGLR8SNORM, KTXGLRed, nil
+
 	case FormatRG8S:
 		return KTXGLByte, 1, KTXGLRG, KTXGLRG8SNORM, KTXGLRG, nil
+
 	case FormatA8:
 		return KTXGLUnsignedByte, 1, KTXGLAlpha, KTXGLAlpha8, KTXGLAlpha, nil
+
 	case FormatRGB565:
 		return KTXGLUnsignedShort565, 2, KTXGLRGB, KTXGLRGB565, KTXGLRGB, nil
+
 	case FormatRGBA5551:
 		return KTXGLUnsignedShort1555Rev, 2, KTXGLRGBA, KTXGLRGB5A1, KTXGLRGBA, nil
+
 	case FormatRGBA4444:
 		return KTXGLUnsignedShort4444Rev, 2, KTXGLRGBA, KTXGLRGBA4, KTXGLRGBA, nil
+
 	case FormatRGB8:
 		return KTXGLUnsignedByte, 1, KTXGLRGB, KTXGLRGB8, KTXGLRGB, nil
+
 	case FormatBGR8:
 		return KTXGLUnsignedByte, 1, KTXGLBGR, KTXGLRGB8, KTXGLRGB, nil
+
 	default:
 		return 0, 0, 0, 0, 0, ErrUnsupportedKTXFormat
 	}
@@ -365,12 +397,15 @@ func ktxFormatFromHeader(header *KTXHeader) (Format, error) {
 		header.GlFormat == KTXGLRGBA && header.GlInternalFormat == KTXGLRGB10A2 {
 		return FormatRGB10A2, nil
 	}
+
 	if header.GlTypeSize == 2 {
 		switch {
 		case header.GlType == KTXGLUnsignedShort565 && header.GlFormat == KTXGLRGB && header.GlInternalFormat == KTXGLRGB565:
 			return FormatRGB565, nil
+
 		case header.GlType == KTXGLUnsignedShort1555Rev && header.GlFormat == KTXGLRGBA && header.GlInternalFormat == KTXGLRGB5A1:
 			return FormatRGBA5551, nil
+
 		case header.GlType == KTXGLUnsignedShort4444Rev && header.GlFormat == KTXGLRGBA && header.GlInternalFormat == KTXGLRGBA4:
 			return FormatRGBA4444, nil
 		}
@@ -382,6 +417,7 @@ func ktxFormatFromHeader(header *KTXHeader) (Format, error) {
 			if header.GlInternalFormat == KTXGLR8SNORM {
 				return FormatR8S, nil
 			}
+
 		case KTXGLRG:
 			if header.GlInternalFormat == KTXGLRG8SNORM {
 				return FormatRG8S, nil
@@ -394,18 +430,25 @@ func ktxFormatFromHeader(header *KTXHeader) (Format, error) {
 			switch header.GlFormat {
 			case KTXGLRGBA:
 				return FormatRGBA8, nil
+
 			case KTXGLRGB:
 				return FormatRGB8, nil
+
 			case KTXGLBGRA:
 				return FormatBGRA8, nil
+
 			case KTXGLBGR:
 				return FormatBGR8, nil
+
 			case KTXGLRed:
 				return FormatR8, nil
+
 			case KTXGLRG:
 				return FormatRG8, nil
+
 			case KTXGLAlpha:
 				return FormatA8, nil
+
 			default:
 				return FormatUnknown, ErrUnsupportedKTXUncompressed
 			}
@@ -417,24 +460,34 @@ func ktxFormatFromHeader(header *KTXHeader) (Format, error) {
 	switch header.GlInternalFormat {
 	case KTXGLCompressedRGBS3TCBC1, KTXGLCompressedRGBAS3TCBC1:
 		return FormatBC1, nil
+
 	case KTXGLCompressedRGBAS3TCBC2:
 		return FormatBC2, nil
+
 	case KTXGLCompressedRGBAS3TCBC3:
 		return FormatBC3, nil
+
 	case KTXGLCompressedRedRGTC1:
 		return FormatBC4, nil
+
 	case KTXGLCompressedSignedRedRGTC1:
 		return FormatBC4S, nil
+
 	case KTXGLCompressedRGRGTC2:
 		return FormatBC5, nil
+
 	case KTXGLCompressedSignedRGRGTC2:
 		return FormatBC5S, nil
+
 	case KTXGLCompressedRGBABPTCUnorm, KTXGLCompressedSRGBAlphaBPTCUnorm:
 		return FormatBC7, nil
+
 	case KTXGLCompressedRGBBPTCUnsignedFloat:
 		return FormatBC6HU, nil
+
 	case KTXGLCompressedRGBBPTCSignedFloat:
 		return FormatBC6HS, nil
+
 	default:
 		return FormatUnknown, ErrUnsupportedKTXInternalFormat
 	}
@@ -445,11 +498,13 @@ func ktxUncompressedMipSize(width, height, bytesPerPixel int) uint32 {
 	if width < 1 {
 		width = 1
 	}
+
 	if height < 1 {
 		height = 1
 	}
 
 	rowStride := (width*bytesPerPixel + 3) & ^3
+
 	return u32len(rowStride * height)
 }
 
@@ -472,6 +527,7 @@ func ktxWriteUncompressedMip(w io.Writer, tight []byte, width, height, bytesPerP
 	if width < 1 {
 		width = 1
 	}
+
 	if height < 1 {
 		height = 1
 	}
@@ -485,6 +541,7 @@ func ktxWriteUncompressedMip(w io.Writer, tight []byte, width, height, bytesPerP
 
 		if pad := rowStride - width*bytesPerPixel; pad > 0 {
 			var zeros [4]byte
+
 			if _, err := w.Write(zeros[:pad]); err != nil {
 				return err
 			}
@@ -506,6 +563,7 @@ func writePadding(w io.Writer, pad uint32) error {
 	}
 
 	var zeros [4]byte
+
 	_, err := w.Write(zeros[:pad])
 
 	return err

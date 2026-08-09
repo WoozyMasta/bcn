@@ -24,9 +24,11 @@ func BenchmarkEncodeBlockBC7(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
 				b.Run(qualityName(level), func(b *testing.B) {
 					opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: level, AlphaThreshold: 128})
+
 					b.SetBytes(16 * 4)
 					b.ReportAllocs()
 					b.ResetTimer()
+
 					for range b.N {
 						benchSink16 = encodeBlockBC7(bc.block, opts)
 					}
@@ -57,6 +59,7 @@ func BenchmarkEncodeImageBC7(b *testing.B) {
 							b.SetBytes(int64(len(rgba)))
 							b.ReportAllocs()
 							b.ResetTimer()
+
 							for range b.N {
 								out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC7, opts)
 								benchSinkBytes = out
@@ -73,8 +76,10 @@ func BenchmarkEncodeImageBC7(b *testing.B) {
 // exercises the rotation/separate-alpha modes).
 func BenchmarkDecodeImageBC7(b *testing.B) {
 	opts := &EncodeOptions{QualityLevel: QualityLevelBalanced, AlphaThreshold: 128}
+
 	for _, size := range benchmarkSizes() {
 		rgba := benchmarkRGBATranslucent(size, size)
+
 		data, err := encodeBlocksWithOptions(rgba, size, size, FormatBC7, opts)
 		if err != nil {
 			b.Fatalf("encode setup: %v", err)
@@ -84,11 +89,13 @@ func BenchmarkDecodeImageBC7(b *testing.B) {
 			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
+
 			for range b.N {
 				out, err := decodeBlocks(data, size, size, FormatBC7)
 				if err != nil {
 					b.Fatalf("decode: %v", err)
 				}
+
 				benchSinkBytes = out
 			}
 		})

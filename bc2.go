@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 WoozyMasta
-// Source: github.com/woozymasta/bcn
+// SPDX-FileCopyrightText: 2026 WoozyMasta
+// Source: https://github.com/woozymasta/bcn
 
 package bcn
 
@@ -30,6 +30,7 @@ func EncodeBC2WithOptions(rgba []byte, width, height int, opts *EncodeOptions) (
 // encodeBlockBC2WithOptions encodes one BC2 block (explicit 4-bit alpha + BC1 color).
 func encodeBlockBC2WithOptions(block [16]rgba8, opts EncodeOptions) [16]byte {
 	alphaBits := uint64(0)
+
 	for i, px := range block {
 		q := clampU8((int(px.a) + 8) / 17)
 		alphaBits |= uint64(q&0xF) << (4 * i)
@@ -40,6 +41,7 @@ func encodeBlockBC2WithOptions(block [16]rgba8, opts EncodeOptions) [16]byte {
 	indices := packBC1Indices(block, palette, false, opts.AlphaThreshold)
 
 	var out [16]byte
+
 	binary.LittleEndian.PutUint64(out[0:8], alphaBits)
 	binary.LittleEndian.PutUint16(out[8:10], c0)
 	binary.LittleEndian.PutUint16(out[10:12], c1)
@@ -58,10 +60,12 @@ func decodeBlockBC2(data []byte) [64]byte {
 	idx := binary.LittleEndian.Uint32(data[12:16])
 
 	var out [64]byte
+
 	for i := 0; i < 64; i += 4 {
 		// 4-bit alpha expands as a*17, at most 255.
 		a := uint32(alphaBits&0xF) * 17
 		binary.LittleEndian.PutUint32(out[i:i+4], pal[idx&0x3]&0x00FFFFFF|a<<24)
+
 		idx >>= 2
 		alphaBits >>= 4
 	}

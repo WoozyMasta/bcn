@@ -23,6 +23,7 @@ func DecodeBC7WithOptions(data []byte, width, height int, opts *DecodeOptions) (
 // An unrecognized mode yields transparent black, as in the reference decoder.
 func decodeBlockBC7(data []byte) [64]byte {
 	var out [64]byte
+
 	r := newBPTCReader(data)
 
 	// Mode is unary: the count of leading zero bits before the first set bit.
@@ -30,6 +31,7 @@ func decodeBlockBC7(data []byte) [64]byte {
 	for mode < 8 && r.readBit() == 0 {
 		mode++
 	}
+
 	if mode >= 8 {
 		return out // transparent black
 	}
@@ -46,6 +48,7 @@ func decodeBlockBC7(data []byte) [64]byte {
 		} else {
 			numPartitions = 2
 		}
+
 		if mode == 0 {
 			partition = int(r.read(4))
 		} else {
@@ -65,6 +68,7 @@ func decodeBlockBC7(data []byte) [64]byte {
 	var endpoints [6][4]int32
 
 	colorBits := bc7ColorBits[mode]
+
 	for i := range 3 {
 		for j := range numEndpoints {
 			endpoints[j][i] = r.readN(colorBits)
@@ -90,6 +94,7 @@ func decodeBlockBC7(data []byte) [64]byte {
 			// Shared P-bit: one bit for endpoints 0/1, one for 2/3 (RGB only).
 			pi := r.readN(1)
 			pj := r.readN(1)
+
 			for k := range 3 {
 				endpoints[0][k] |= pi
 				endpoints[1][k] |= pi
@@ -113,16 +118,20 @@ func decodeBlockBC7(data []byte) [64]byte {
 	if hasPBits {
 		pbit = 1
 	}
+
 	colorPrec := colorBits + pbit
 	alphaPrec := alphaBits + pbit
+
 	for i := range numEndpoints {
 		for k := range 3 {
 			v := endpoints[i][k] << uint(8-colorPrec)
 			endpoints[i][k] = v | (v >> uint(colorPrec))
 		}
+
 		a := endpoints[i][3] << uint(8-alphaPrec)
 		endpoints[i][3] = a | (a >> uint(alphaPrec))
 	}
+
 	if alphaBits == 0 {
 		for j := range numEndpoints {
 			endpoints[j][3] = 0xFF
@@ -130,27 +139,34 @@ func decodeBlockBC7(data []byte) [64]byte {
 	}
 
 	indexBits := 2
+
 	switch mode {
 	case 0, 1:
 		indexBits = 3
+
 	case 6:
 		indexBits = 4
 	}
 
 	indexBits2 := 0
+
 	switch mode {
 	case 4:
 		indexBits2 = 3
+
 	case 5:
 		indexBits2 = 2
 	}
 
 	var weights, weights2 []int32
+
 	switch indexBits {
 	case 2:
 		weights = bc7Weight2[:]
+
 	case 3:
 		weights = bc7Weight3[:]
+
 	default:
 		weights = bc7Weight4[:]
 	}
@@ -165,13 +181,16 @@ func decodeBlockBC7(data []byte) [64]byte {
 	// Indices are not interleaved with the secondary set,
 	// so two passes over the texels are required.
 	var indices [16]int32
+
 	for i := range 4 {
 		for j := range 4 {
 			ps := bc7PartitionAt(numPartitions, partition, i, j)
 			ib := indexBits
+
 			if ps&0x80 != 0 {
 				ib-- // anchor index stored with one less bit
 			}
+
 			indices[i*4+j] = r.readN(ib)
 		}
 	}
@@ -186,6 +205,7 @@ func decodeBlockBC7(data []byte) [64]byte {
 			e1 := &endpoints[sub*2+1]
 
 			var cr, cg, cb, ca uint8
+
 			if indexBits2 == 0 {
 				cr = bc7Interpolate(e0[0], e1[0], weights, idx)
 				cg = bc7Interpolate(e0[1], e1[1], weights, idx)
@@ -196,7 +216,9 @@ func decodeBlockBC7(data []byte) [64]byte {
 				if i|j == 0 {
 					ib2--
 				}
+
 				idx2 := int(r.read(ib2))
+
 				if indexSelectionBit == 0 {
 					cr = bc7Interpolate(e0[0], e1[0], weights, idx)
 					cg = bc7Interpolate(e0[1], e1[1], weights, idx)
@@ -213,8 +235,10 @@ func decodeBlockBC7(data []byte) [64]byte {
 			switch rotation {
 			case 1:
 				ca, cr = cr, ca
+
 			case 2:
 				ca, cg = cg, ca
+
 			case 3:
 				ca, cb = cb, ca
 			}
@@ -239,6 +263,7 @@ func bc7PartitionAt(numPartitions, partition, i, j int) uint8 {
 		if i|j == 0 {
 			return 128
 		}
+
 		return 0
 	}
 

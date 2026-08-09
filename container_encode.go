@@ -40,6 +40,7 @@ func encodeFacesWithOptions(images []image.Image, format Format, opts *EncodeOpt
 			}
 
 			faces[i] = Face{Mipmaps: mipData}
+
 			continue
 		}
 

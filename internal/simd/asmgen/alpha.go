@@ -15,7 +15,7 @@ import (
 func genAlphaIdxShifts() Mem {
 	m := GLOBL("alphaIdxShifts", RODATA|NOPTR)
 	for i := range 8 {
-		DATA(i*4, U32(uint32(i*3))) // #nosec G115 -- small loop constants.
+		DATA(i*4, U32(uint32(i*3))) // #nosec G115 // small loop constants.
 	}
 	return m
 }

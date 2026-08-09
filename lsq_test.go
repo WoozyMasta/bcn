@@ -38,24 +38,30 @@ func TestRoundRatioMatchesMathRoundCases(t *testing.T) {
 // and it can run decoupled from the grid search (ColorTries=0) as a cheap polish-only mode.
 func TestRefinementLSQItersOverride(t *testing.T) {
 	const w, h = 64, 64
+
 	rgba := goldenImage("opaque")
 
 	encode := func(ref *RefinementOptions) []byte {
 		t.Helper()
+
 		opts := &EncodeOptions{QualityLevel: QualityLevelBalanced, AlphaThreshold: 128, Workers: 1, Refinement: ref}
+
 		out, err := encodeBlocksWithOptions(rgba, w, h, FormatBC1, opts)
 		if err != nil {
 			t.Fatalf("encode: %v", err)
 		}
+
 		return out
 	}
 
 	psnrOf := func(encoded []byte) float64 {
 		t.Helper()
+
 		decoded, err := decodeBlocksWithOptions(encoded, w, h, FormatBC1, &DecodeOptions{Workers: 1})
 		if err != nil {
 			t.Fatalf("decode: %v", err)
 		}
+
 		return rgbPSNR(rgba, decoded)
 	}
 
@@ -75,10 +81,18 @@ func TestRefinementLSQItersOverride(t *testing.T) {
 	// Decoupled polish-only mode: no grid search, LSQ still refines past q1.
 	gridOnly := 0
 	lsqOnlyIters := 4
-	q1Out, err := encodeBlocksWithOptions(rgba, w, h, FormatBC1, &EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128, Workers: 1})
+
+	q1Out, err := encodeBlocksWithOptions(
+		rgba, w, h, FormatBC1, &EncodeOptions{
+			QualityLevel:   QualityLevelFast,
+			AlphaThreshold: 128,
+			Workers:        1,
+		},
+	)
 	if err != nil {
 		t.Fatalf("encode q1: %v", err)
 	}
+
 	lsqOnly := encode(&RefinementOptions{ColorTries: &gridOnly, LSQIters: &lsqOnlyIters})
 	if pLSQ, pQ1 := psnrOf(lsqOnly), psnrOf(q1Out); pLSQ < pQ1 {
 		t.Errorf("LSQ-only PSNR %.4f dB below no-refinement q1 %.4f dB", pLSQ, pQ1)

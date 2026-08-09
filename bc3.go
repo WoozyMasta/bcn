@@ -35,14 +35,18 @@ func encodeBlockBC3WithOptions(block [16]rgba8, opts EncodeOptions) [16]byte {
 	a0 := maxC.a
 	a1 := minC.a
 	alphaIdx := uint64(0)
+
 	if a0 != a1 {
 		var alpha [16]uint8
+
 		for i := range block {
 			alpha[i] = block[i].a
 		}
+
 		if settings.lsqIters > 0 {
 			a0, a1 = lsqAlphaRefine(alpha, a0, a1, settings.lsqIters)
 		}
+
 		alphaIdx = packAlphaIndices(a0, a1, &alpha)
 	}
 
@@ -52,6 +56,7 @@ func encodeBlockBC3WithOptions(block [16]rgba8, opts EncodeOptions) [16]byte {
 	indices := packBC1IndicesWeighted(block, palette, false, opts.AlphaThreshold, w)
 
 	var out [16]byte
+
 	out[0] = a0
 	out[1] = a1
 	// 48-bit alpha indices, little-endian
@@ -69,16 +74,24 @@ func decodeBlockBC3(data []byte) [64]byte {
 	a0 := data[0]
 	a1 := data[1]
 	alphaPalette := bc3AlphaPalette(a0, a1)
-	alphaIdx := uint64(data[2]) | uint64(data[3])<<8 | uint64(data[4])<<16 | uint64(data[5])<<24 | uint64(data[6])<<32 | uint64(data[7])<<40
+	alphaIdx := uint64(data[2]) |
+		uint64(data[3])<<8 |
+		uint64(data[4])<<16 |
+		uint64(data[5])<<24 |
+		uint64(data[6])<<32 |
+		uint64(data[7])<<40
+
 	c0 := binary.LittleEndian.Uint16(data[8:10])
 	c1 := binary.LittleEndian.Uint16(data[10:12])
 	pal := bc1OpaquePaletteLE(c0, c1)
 	idx := binary.LittleEndian.Uint32(data[12:16])
 
 	var out [64]byte
+
 	for i := 0; i < 64; i += 4 {
 		a := uint32(alphaPalette[alphaIdx&0x7])
 		binary.LittleEndian.PutUint32(out[i:i+4], pal[idx&0x3]&0x00FFFFFF|a<<24)
+
 		idx >>= 2
 		alphaIdx >>= 3
 	}
@@ -89,8 +102,10 @@ func decodeBlockBC3(data []byte) [64]byte {
 // bc3AlphaPalette builds the 8-entry alpha palette defined by BC3 rules.
 func bc3AlphaPalette(a0, a1 uint8) [8]uint8 {
 	var p [8]uint8
+
 	p[0] = a0
 	p[1] = a1
+
 	if a0 > a1 {
 		p[2] = mix7(6, 1, a0, a1)
 		p[3] = mix7(5, 2, a0, a1)
@@ -113,6 +128,7 @@ func bc3AlphaPalette(a0, a1 uint8) [8]uint8 {
 // bestAlphaIndex returns the nearest alpha palette index for one sample.
 func bestAlphaIndex(palette *[8]uint8, a uint8) uint8 {
 	idx, _ := bestAlphaIndexErr(palette, a)
+
 	return idx
 }
 
@@ -121,9 +137,11 @@ func bestAlphaIndexErr(palette *[8]uint8, a uint8) (uint8, int) {
 	best := 0
 	bestErr := 1<<31 - 1
 	av := int(a)
+
 	for i := range 8 {
 		d := av - int(palette[i])
 		err := d * d
+
 		if err < bestErr {
 			bestErr = err
 			best = i

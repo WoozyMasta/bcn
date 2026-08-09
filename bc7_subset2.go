@@ -14,8 +14,10 @@ package bcn
 // of one subset from their current nearest-palette assignment.
 // ok is false on a degenerate weight distribution (all assigned texels share one weight).
 func bc7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal []rgba8, weights []int32) (rgba8, rgba8, bool) {
-	var saa, sbb, sab int
-	var sap, sbp [3]int
+	var (
+		saa, sbb, sab int
+		sap, sbp      [3]int
+	)
 
 	if sums, _, ok := bc7SubsetEvalASM(block, part, subset, pal, weights); ok {
 		saa, sbb, sab = sums.saa, sums.sbb, sums.sab
@@ -29,6 +31,7 @@ func bc7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal []rgba8, 
 
 			idx := 0
 			bestErr := bc7RGBErr(block[i], pal[0])
+
 			for k := 1; k < len(pal); k++ {
 				if e := bc7RGBErr(block[i], pal[k]); e < bestErr {
 					bestErr, idx = e, k
@@ -41,6 +44,7 @@ func bc7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal []rgba8, 
 			sbb += b * b
 			sab += a * b
 			ch := [3]int{int(block[i].r), int(block[i].g), int(block[i].b)}
+
 			for c := range 3 {
 				sap[c] += a * ch[c]
 				sbp[c] += b * ch[c]
@@ -54,8 +58,10 @@ func bc7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal []rgba8, 
 	}
 
 	var e0, e1 rgba8
+
 	dst0 := [3]*uint8{&e0.r, &e0.g, &e0.b}
 	dst1 := [3]*uint8{&e1.r, &e1.g, &e1.b}
+
 	for c := range 3 {
 		v0, v1 := lsqSolvePair(64, saa, sbb, sab, sap[c], sbp[c], denom)
 		*dst0[c] = clampU8(v0)
@@ -95,8 +101,10 @@ func (m bc72Subset) encodeWithOrder(block [16]rgba8, order [64]int, tries int) (
 	tries = min(max(tries, 0), 64)
 
 	var bestBytes [16]byte
+
 	bestErr := 1 << 30
 	found := false
+
 	for t := range tries {
 		b, err := m.tryPartition(block, order[t])
 		if err < bestErr {
@@ -117,11 +125,14 @@ func (m bc72Subset) encodeWithOrder(block [16]rgba8, order [64]int, tries int) (
 func (m bc72Subset) tryPartition(block [16]rgba8, p int) ([16]byte, int) {
 	part := bc7PartitionSets[0][p]
 
-	var q [4]rgba8
-	var pbit [4]uint8
-	var pal [2][4]rgba8
+	var (
+		q    [4]rgba8
+		pbit [4]uint8
+		pal  [2][4]rgba8
+	)
+
 	for s := range 2 {
-		// #nosec G115 -- s is 0 or 1.
+		// #nosec G115 // s is 0 or 1.
 		e0, e1, pb0, pb1 := m.fit(block, part, uint8(s))
 		q[s*2], q[s*2+1] = e0, e1
 		pbit[s*2], pbit[s*2+1] = pb0, pb1

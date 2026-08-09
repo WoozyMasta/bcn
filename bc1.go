@@ -35,9 +35,12 @@ func decodeBlockBC1(data []byte) [64]byte {
 	c1 := binary.LittleEndian.Uint16(data[2:4])
 	pal := bc1PaletteLE(c0, c1)
 	idx := binary.LittleEndian.Uint32(data[4:8])
+
 	var out [64]byte
+
 	for i := 0; i < 64; i += 4 {
 		binary.LittleEndian.PutUint32(out[i:i+4], pal[idx&0x3])
+
 		idx >>= 2
 	}
 
@@ -47,17 +50,20 @@ func decodeBlockBC1(data []byte) [64]byte {
 // bc1PaletteLE builds the BC1 palette as packed little-endian NRGBA words.
 func bc1PaletteLE(c0, c1 uint16) [4]uint32 {
 	p := bc1Palette(c0, c1)
+
 	return bc1PaletteToLE(p)
 }
 
 // bc1OpaquePaletteLE builds the four-color palette required by BC2 and BC3.
 func bc1OpaquePaletteLE(c0, c1 uint16) [4]uint32 {
 	p := bc1OpaquePalette(c0, c1)
+
 	return bc1PaletteToLE(p)
 }
 
 func bc1PaletteToLE(p [4]rgba8) [4]uint32 {
 	var pal [4]uint32
+
 	for k := range pal {
 		pal[k] = uint32(p[k].r) | uint32(p[k].g)<<8 | uint32(p[k].b)<<16 | uint32(p[k].a)<<24
 	}
@@ -70,6 +76,7 @@ func bc1PaletteToLE(p [4]rgba8) [4]uint32 {
 func bc1OpaquePalette(c0, c1 uint16) [4]rgba8 {
 	p0 := rgbaFrom565(c0)
 	p1 := rgbaFrom565(c1)
+
 	return [4]rgba8{
 		p0,
 		p1,
@@ -82,9 +89,12 @@ func bc1OpaquePalette(c0, c1 uint16) [4]rgba8 {
 func bc1Palette(c0, c1 uint16) [4]rgba8 {
 	p0 := rgbaFrom565(c0)
 	p1 := rgbaFrom565(c1)
+
 	var palette [4]rgba8
+
 	palette[0] = p0
 	palette[1] = p1
+
 	if c0 > c1 {
 		palette[2] = rgba8{
 			r: mix3(2, 1, p0.r, p1.r),
@@ -115,23 +125,38 @@ func bc1Palette(c0, c1 uint16) [4]rgba8 {
 func encodeBlockBC1WithOptions(block [16]rgba8, opts EncodeOptions) [8]byte {
 	// If any pixel falls below AlphaThreshold, force 3-color mode (with 1-bit alpha).
 	hasAlpha := false
+
 	for _, px := range block {
 		if px.a < opts.AlphaThreshold {
 			hasAlpha = true
+
 			break
 		}
 	}
 
 	w := getRGBWeightsFP(&opts, blockConstantR(block))
 	settings := qualitySettingsForOpts(opts)
+
 	var c0, c1 uint16
+
 	if settings.usePCA {
 		c0, c1 = bc1EndpointsPCA(block)
 	} else {
 		c0, c1 = bc1EndpointsFast(block)
 	}
+
 	if settings.colorTries > 0 || settings.lsqIters > 0 {
-		c0, c1 = bc1Refine(block, c0, c1, hasAlpha, opts.AlphaThreshold, settings.colorStep, settings.colorTries, settings.lsqIters, w)
+		c0, c1 = bc1Refine(
+			block,
+			c0,
+			c1,
+			hasAlpha,
+			opts.AlphaThreshold,
+			settings.colorStep,
+			settings.colorTries,
+			settings.lsqIters,
+			w,
+		)
 	}
 
 	c0, c1 = orderBC1(c0, c1, hasAlpha)
@@ -139,6 +164,7 @@ func encodeBlockBC1WithOptions(block [16]rgba8, opts EncodeOptions) [8]byte {
 	indices := packBC1IndicesWeighted(block, palette, hasAlpha, opts.AlphaThreshold, w)
 
 	var out [8]byte
+
 	binary.LittleEndian.PutUint16(out[0:2], c0)
 	binary.LittleEndian.PutUint16(out[2:4], c1)
 	binary.LittleEndian.PutUint32(out[4:8], indices)
@@ -170,6 +196,7 @@ func orderBC1(c0, c1 uint16, hasAlpha bool) (uint16, uint16) {
 		if c0 > c1 {
 			return c1, c0
 		}
+
 		return c0, c1
 	}
 
@@ -188,6 +215,7 @@ func blockConstantR(block [16]rgba8) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -198,7 +226,13 @@ func packBC1Indices(block [16]rgba8, palette [4]rgba8, hasAlpha bool, alphaThres
 
 // packBC1IndicesWeighted maps each pixel to the best palette entry and bit-packs indices,
 // using the AVX2 kernel when available and the scalar path otherwise.
-func packBC1IndicesWeighted(block [16]rgba8, palette [4]rgba8, hasAlpha bool, alphaThreshold uint8, w rgbWeightsFP) uint32 {
+func packBC1IndicesWeighted(
+	block [16]rgba8,
+	palette [4]rgba8,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	w rgbWeightsFP,
+) uint32 {
 	if idx, ok := packBC1IndicesASM(&block, &palette, hasAlpha, alphaThreshold, w); ok {
 		return idx
 	}
@@ -207,11 +241,18 @@ func packBC1IndicesWeighted(block [16]rgba8, palette [4]rgba8, hasAlpha bool, al
 }
 
 // packBC1IndicesGeneric is the scalar reference for palette index assignment.
-func packBC1IndicesGeneric(block [16]rgba8, palette [4]rgba8, hasAlpha bool, alphaThreshold uint8, w rgbWeightsFP) uint32 {
+func packBC1IndicesGeneric(
+	block [16]rgba8,
+	palette [4]rgba8,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	w rgbWeightsFP,
+) uint32 {
 	indices := uint32(0)
 
 	for i, px := range block {
 		var idx uint8
+
 		switch {
 		case hasAlpha && px.a < alphaThreshold:
 			idx = 3
@@ -246,6 +287,7 @@ func weightedDist(p rgba8, cr, cg, cb int32, w rgbWeightsFP) int32 {
 // bestIndexWeighted returns the best palette entry index under weighted RGB SSE.
 func bestIndexWeighted(palette *[4]rgba8, c rgba8, w rgbWeightsFP, limit int) uint8 {
 	idx, _ := bestIndexWeightedErr(palette, c, w, limit)
+
 	return idx
 }
 
@@ -260,9 +302,11 @@ func bestErrorWeighted(palette *[4]rgba8, c rgba8, w rgbWeightsFP, limit int) in
 	if err := weightedDist(palette[1], cr, cg, cb, w); err < bestErr {
 		bestErr = err
 	}
+
 	if err := weightedDist(palette[2], cr, cg, cb, w); err < bestErr {
 		bestErr = err
 	}
+
 	if limit == 4 {
 		if err := weightedDist(palette[3], cr, cg, cb, w); err < bestErr {
 			bestErr = err
@@ -281,14 +325,17 @@ func bestIndexWeightedErr(palette *[4]rgba8, c rgba8, w rgbWeightsFP, limit int)
 
 	best := uint8(0)
 	bestErr := weightedDist(palette[0], cr, cg, cb, w)
+
 	if err := weightedDist(palette[1], cr, cg, cb, w); err < bestErr {
 		bestErr = err
 		best = 1
 	}
+
 	if err := weightedDist(palette[2], cr, cg, cb, w); err < bestErr {
 		bestErr = err
 		best = 2
 	}
+
 	if limit == 4 {
 		if err := weightedDist(palette[3], cr, cg, cb, w); err < bestErr {
 			bestErr = err
@@ -303,29 +350,43 @@ func bestIndexWeightedErr(palette *[4]rgba8, c rgba8, w rgbWeightsFP, limit int)
 // then polishes the winner with iterated least-squares fitting.
 // Both stages only accept strictly-lower-error candidates,
 // so the result is never worse than the seed endpoints.
-func bc1Refine(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshold uint8, step, maxTries, lsqIters int, w rgbWeightsFP) (uint16, uint16) {
+func bc1Refine(
+	block [16]rgba8,
+	c0, c1 uint16,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	step, maxTries, lsqIters int,
+	w rgbWeightsFP,
+) (uint16, uint16) {
 	bestC0, bestC1 := orderBC1(c0, c1, hasAlpha)
 	bestErr := bc1BlockError(block, bestC0, bestC1, hasAlpha, alphaThreshold, w, maxBlockErr)
+
 	if bestErr == 0 {
 		return bestC0, bestC1
 	}
 
 	if maxTries > 0 {
-		var candidates0 [125]uint16
-		var candidates1 [125]uint16
+		var (
+			candidates0 [125]uint16
+			candidates1 [125]uint16
+		)
+
 		n0 := vary565Into(bestC0, step, &candidates0)
 		n1 := vary565Into(bestC1, step, &candidates1)
 
 		tries := 0
+
 	grid:
 		for _, a := range candidates0[:n0] {
 			for _, b := range candidates1[:n1] {
 				ca, cb := orderBC1(a, b, hasAlpha)
 				err := bc1BlockError(block, ca, cb, hasAlpha, alphaThreshold, w, bestErr)
+
 				if err < bestErr {
 					bestErr = err
 					bestC0 = ca
 					bestC1 = cb
+
 					if bestErr == 0 {
 						return bestC0, bestC1
 					}
@@ -352,7 +413,14 @@ func bc1Refine(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshold uin
 // Per-pixel errors are non-negative, so a candidate that hits the cutoff can never beat the current best,
 // and callers comparing with strict < reject it either way - making the exact-total kernel
 // and the cutoff scalar interchangeable for the winner.
-func bc1BlockError(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshold uint8, w rgbWeightsFP, cutoff int64) int64 {
+func bc1BlockError(
+	block [16]rgba8,
+	c0, c1 uint16,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	w rgbWeightsFP,
+	cutoff int64,
+) int64 {
 	if !hasAlpha {
 		if e, ok := scoreBC1PaletteASM(&block, c0, c1, w); ok {
 			return e
@@ -363,9 +431,17 @@ func bc1BlockError(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshold
 }
 
 // bc1BlockErrorScalar is the pure-Go reference for bc1BlockError.
-func bc1BlockErrorScalar(block [16]rgba8, c0, c1 uint16, hasAlpha bool, alphaThreshold uint8, w rgbWeightsFP, cutoff int64) int64 {
+func bc1BlockErrorScalar(
+	block [16]rgba8,
+	c0, c1 uint16,
+	hasAlpha bool,
+	alphaThreshold uint8,
+	w rgbWeightsFP,
+	cutoff int64,
+) int64 {
 	palette := bc1Palette(c0, c1)
 	err := int64(0)
+
 	if hasAlpha {
 		for _, px := range block {
 			if px.a < alphaThreshold {

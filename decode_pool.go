@@ -32,6 +32,7 @@ func newDecodePool(workers int) *decodePool {
 	for range workers {
 		go pool.worker()
 	}
+
 	return pool
 }
 
