@@ -6,6 +6,7 @@ package bcn
 
 import "testing"
 
+// TestDXTCompatibilityAliases checks that legacy DXT names match their BC aliases.
 func TestDXTCompatibilityAliases(t *testing.T) {
 	if FormatDXT1 != FormatBC1 || FormatDXT3 != FormatBC2 || FormatDXT5 != FormatBC3 {
 		t.Fatal("DXT format aliases do not match BC formats")

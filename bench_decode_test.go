@@ -9,8 +9,10 @@ import (
 	"testing"
 )
 
+// benchSinkBlock retains decoded bytes so benchmark work remains observable.
 var benchSinkBlock [64]byte
 
+// BenchmarkDecodeBlockBC1 benchmarks decoding one BC1 block.
 func BenchmarkDecodeBlockBC1(b *testing.B) {
 	src := benchmarkBlockOpaque()
 	opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128})
@@ -26,6 +28,7 @@ func BenchmarkDecodeBlockBC1(b *testing.B) {
 	}
 }
 
+// BenchmarkDecodeBlockBC3 benchmarks decoding one BC3 block.
 func BenchmarkDecodeBlockBC3(b *testing.B) {
 	src := benchmarkBlockAlpha()
 	opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128})
@@ -41,6 +44,7 @@ func BenchmarkDecodeBlockBC3(b *testing.B) {
 	}
 }
 
+// BenchmarkDecodeImageBC1 benchmarks BC1 image decoding at several dimensions.
 func BenchmarkDecodeImageBC1(b *testing.B) {
 	sizes := benchmarkSizes()
 	opts := &EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128}
@@ -70,6 +74,7 @@ func BenchmarkDecodeImageBC1(b *testing.B) {
 	}
 }
 
+// BenchmarkDecodeImageBC3 benchmarks BC3 image decoding at several dimensions.
 func BenchmarkDecodeImageBC3(b *testing.B) {
 	sizes := benchmarkSizes()
 	opts := &EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128}

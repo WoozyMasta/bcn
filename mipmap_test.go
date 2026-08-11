@@ -11,6 +11,7 @@ import (
 	"testing"
 )
 
+// TestGenerateMipmapsNLimit checks full and limited mip-chain lengths.
 func TestGenerateMipmapsNLimit(t *testing.T) {
 	img := testMipImage(8, 4)
 
@@ -44,6 +45,7 @@ func TestGenerateMipmapsNLimit(t *testing.T) {
 	}
 }
 
+// TestGenerateMipmapsWrapperCompatibility checks the legacy wrapper matches GenerateMipmapsN.
 func TestGenerateMipmapsWrapperCompatibility(t *testing.T) {
 	img := testMipImage(7, 5)
 	old := GenerateMipmaps(img, true)
@@ -64,6 +66,7 @@ func TestGenerateMipmapsWrapperCompatibility(t *testing.T) {
 	}
 }
 
+// TestGenerateMipmapsNOddAndStrips checks mip dimensions for odd images and one-pixel strips.
 func TestGenerateMipmapsNOddAndStrips(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -108,6 +111,7 @@ func TestGenerateMipmapsNOddAndStrips(t *testing.T) {
 	}
 }
 
+// TestGenerateMipmapsNOddWidthUsesExistingFloorChain checks floor-halved odd-width levels.
 func TestGenerateMipmapsNOddWidthUsesExistingFloorChain(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 3, 1))
 	img.SetNRGBA(0, 0, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
@@ -127,6 +131,7 @@ func TestGenerateMipmapsNOddWidthUsesExistingFloorChain(t *testing.T) {
 	}
 }
 
+// TestGenerateMipmapsNMatchesScalarDownscale checks generated levels against scalar filtering.
 func TestGenerateMipmapsNMatchesScalarDownscale(t *testing.T) {
 	img := testMipImage(10, 6)
 	mips := GenerateMipmapsN(img, 2, false)
@@ -141,6 +146,7 @@ func TestGenerateMipmapsNMatchesScalarDownscale(t *testing.T) {
 	}
 }
 
+// assertMipSize checks that an NRGBA mip image has the expected dimensions.
 func assertMipSize(t *testing.T, img *image.NRGBA, w, h int) {
 	t.Helper()
 
@@ -149,6 +155,7 @@ func assertMipSize(t *testing.T, img *image.NRGBA, w, h int) {
 	}
 }
 
+// testMipImage builds deterministic NRGBA input for mipmap tests.
 func testMipImage(width, height int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))
 	for y := range height {
@@ -164,6 +171,7 @@ func testMipImage(width, height int) *image.NRGBA {
 	return img
 }
 
+// scalarDownscaleNRGBAForTest downsamples an NRGBA image without SIMD for comparison.
 func scalarDownscaleNRGBAForTest(src *image.NRGBA, dstW, dstH int) *image.NRGBA {
 	dst := image.NewNRGBA(image.Rect(0, 0, dstW, dstH))
 	srcW := src.Rect.Dx()

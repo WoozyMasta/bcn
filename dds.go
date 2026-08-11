@@ -14,12 +14,17 @@ const (
 	// ddsMagic is the file signature "DDS ".
 	ddsMagic = DDSMagic
 
-	// Cubemap caps (caps2). Only DDSCaps2Cubemap is public.
+	// ddsCaps2CubemapPosX marks the positive X face in DDS caps2.
 	ddsCaps2CubemapPosX = 0x400
+	// ddsCaps2CubemapNegX marks the negative X face in DDS caps2.
 	ddsCaps2CubemapNegX = 0x800
+	// ddsCaps2CubemapPosY marks the positive Y face in DDS caps2.
 	ddsCaps2CubemapPosY = 0x1000
+	// ddsCaps2CubemapNegY marks the negative Y face in DDS caps2.
 	ddsCaps2CubemapNegY = 0x2000
+	// ddsCaps2CubemapPosZ marks the positive Z face in DDS caps2.
 	ddsCaps2CubemapPosZ = 0x4000
+	// ddsCaps2CubemapNegZ marks the negative Z face in DDS caps2.
 	ddsCaps2CubemapNegZ = 0x8000
 )
 

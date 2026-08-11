@@ -27,6 +27,7 @@ var (
 	colorBetaNum3 = [4]int{0, 2, 1, 0}
 )
 
+// lsqColorSums stores the normal matrix and endpoint projections for RGB fitting.
 type lsqColorSums struct {
 	saa, sbb, sab    int // Normal matrix: sum(a*a), sum(b*b), sum(a*b).
 	sapR, sapG, sapB int // Endpoint-0 projections: sum(a*R), sum(a*G), sum(a*B).
@@ -189,6 +190,7 @@ func roundRatio(num, denom int64) int {
 // so the 6-value mapping is not needed here.
 var alphaBetaNum = [8]int{0, 7, 1, 2, 3, 4, 5, 6}
 
+// lsqAlphaSums stores the normal matrix and endpoint projections for alpha fitting.
 type lsqAlphaSums struct {
 	saa, sbb, sab int
 	sap, sbp      int

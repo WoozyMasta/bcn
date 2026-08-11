@@ -36,6 +36,7 @@ var knownHalves = []struct {
 	{float32(math.Ldexp(1, -24)), 0x0001},
 }
 
+// TestHalfKnownValues checks float32-to-half conversion against known values.
 func TestHalfKnownValues(t *testing.T) {
 	for _, tc := range knownHalves {
 		got := float32ToFloat16(tc.f32)
@@ -51,6 +52,7 @@ func TestHalfKnownValues(t *testing.T) {
 	}
 }
 
+// TestHalfSpecialCases checks half conversion for zeros, subnormals, infinities, and NaNs.
 func TestHalfSpecialCases(t *testing.T) {
 	// +Inf
 	infBits := float32ToFloat16(float32(math.Inf(1)))
@@ -95,6 +97,7 @@ func TestHalfSpecialCases(t *testing.T) {
 	}
 }
 
+// TestHalfRoundTrip checks conversion between float32 and half-float values.
 func TestHalfRoundTrip(t *testing.T) {
 	// Every representable half-float value must survive a round-trip through float32.
 	for h := uint16(0); ; h++ {
@@ -117,6 +120,7 @@ func TestHalfRoundTrip(t *testing.T) {
 	}
 }
 
+// bc6hTestDDS names the signed BC6H fixture used by container tests.
 const bc6hTestDDS = "ref/bcdec/test_images/lythwood_room_1k_bc6h_signed.dds"
 
 // bc6hSignedDDSDecodedFNV64a is the FNV-1a hash of all decoded RGB half-float values in bc6hTestDDS.
@@ -285,6 +289,7 @@ func bc6hMSE(a, b []uint16, signed bool) float64 {
 	return sum / float64(len(a))
 }
 
+// TestEncodeBC6HNoPanic checks that varied HDR blocks encode without panicking.
 func TestEncodeBC6HNoPanic(t *testing.T) {
 	rng := rand.New(rand.NewPCG(0xBC6, 42))
 
@@ -315,6 +320,7 @@ func TestEncodeBC6HNoPanic(t *testing.T) {
 	}
 }
 
+// TestEncodeBC6HRoundTrip checks unsigned BC6H encoding and decoding quality.
 func TestEncodeBC6HRoundTrip(t *testing.T) {
 	// Solid-color block: encoder must reproduce the value exactly (MSE=0).
 	const w, h = 4, 4
@@ -380,6 +386,7 @@ func TestEncodeBC6HRoundTrip(t *testing.T) {
 	t.Logf("BC6HU 8x8 random: MSE=%.2f", mse2)
 }
 
+// TestEncodeBC6HSignedRoundTrip checks signed BC6H encoding and decoding quality.
 func TestEncodeBC6HSignedRoundTrip(t *testing.T) {
 	const w, h = 8, 8
 
@@ -408,6 +415,7 @@ func TestEncodeBC6HSignedRoundTrip(t *testing.T) {
 	t.Logf("BC6HS 8x8 signed random: MSE=%.2f", mse)
 }
 
+// TestBC6HSignedBlockErrorIncludesSign checks signed error scoring distinguishes signs.
 func TestBC6HSignedBlockErrorIncludesSign(t *testing.T) {
 	original := [48]uint16{0xBC00} // -1.0
 	decoded := [48]uint16{0x3C00}  // +1.0
@@ -417,6 +425,7 @@ func TestBC6HSignedBlockErrorIncludesSign(t *testing.T) {
 	}
 }
 
+// TestKTXRoundTripBC6H checks signed and unsigned BC6H KTX round-tripping.
 func TestKTXRoundTripBC6H(t *testing.T) {
 	const w, h = 8, 8
 
@@ -459,6 +468,7 @@ func TestKTXRoundTripBC6H(t *testing.T) {
 	}
 }
 
+// TestEncodeBC6HFloat32RoundTrip checks the float32 BC6H convenience API.
 func TestEncodeBC6HFloat32RoundTrip(t *testing.T) {
 	const w, h = 8, 8
 

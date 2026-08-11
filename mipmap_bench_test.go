@@ -10,8 +10,10 @@ import (
 	"testing"
 )
 
+// benchSinkMips retains generated mip chains so benchmark work remains observable.
 var benchSinkMips []*image.NRGBA
 
+// BenchmarkGenerateMipmapsFull1024NRGBA benchmarks a full 1024x1024 NRGBA mip chain.
 func BenchmarkGenerateMipmapsFull1024NRGBA(b *testing.B) {
 	img := benchmarkMipNRGBA(1024, 1024)
 
@@ -23,6 +25,7 @@ func BenchmarkGenerateMipmapsFull1024NRGBA(b *testing.B) {
 	}
 }
 
+// BenchmarkGenerateMipmapsLimited1024NRGBA benchmarks a limited 1024x1024 mip chain.
 func BenchmarkGenerateMipmapsLimited1024NRGBA(b *testing.B) {
 	img := benchmarkMipNRGBA(1024, 1024)
 
@@ -38,6 +41,7 @@ func BenchmarkGenerateMipmapsLimited1024NRGBA(b *testing.B) {
 	}
 }
 
+// BenchmarkGenerateMipmapsOddNRGBA benchmarks mip generation for odd NRGBA dimensions.
 func BenchmarkGenerateMipmapsOddNRGBA(b *testing.B) {
 	img := benchmarkMipNRGBA(1023, 777)
 
@@ -49,6 +53,7 @@ func BenchmarkGenerateMipmapsOddNRGBA(b *testing.B) {
 	}
 }
 
+// benchmarkMipNRGBA builds a deterministic NRGBA image for mip benchmarks.
 func benchmarkMipNRGBA(width, height int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))
 	for y := range height {

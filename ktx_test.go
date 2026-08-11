@@ -12,6 +12,7 @@ import (
 	"testing"
 )
 
+// TestKTXRoundTrip checks compressed image encoding and decoding through KTX.
 func TestKTXRoundTrip(t *testing.T) {
 	img := SolidImage(8, 8, color.NRGBA{R: 120, G: 80, B: 200, A: 255})
 
@@ -39,6 +40,7 @@ func TestKTXRoundTrip(t *testing.T) {
 	}
 }
 
+// TestKTXCubemapMipmaps checks KTX cubemap faces and mip levels round-trip.
 func TestKTXCubemapMipmaps(t *testing.T) {
 	images := []image.Image{
 		SolidImage(8, 8, color.NRGBA{R: 255, G: 0, B: 0, A: 255}),
@@ -75,6 +77,7 @@ func TestKTXCubemapMipmaps(t *testing.T) {
 	}
 }
 
+// TestKTXBC5RoundTrip checks BC5 channel data through KTX encoding and decoding.
 func TestKTXBC5RoundTrip(t *testing.T) {
 	img := SolidImage(8, 8, color.NRGBA{R: 40, G: 210, B: 10, A: 255})
 
@@ -98,6 +101,7 @@ func TestKTXBC5RoundTrip(t *testing.T) {
 	}
 }
 
+// TestKTXBC4SBC5SRoundTrip checks signed BC4 and BC5 through KTX containers.
 func TestKTXBC4SBC5SRoundTrip(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 128, G: 128, A: 255})
 	for _, format := range []Format{FormatBC4S, FormatBC5S} {
@@ -123,6 +127,7 @@ func TestKTXBC4SBC5SRoundTrip(t *testing.T) {
 	}
 }
 
+// TestKTXUncompressedRoundTrip checks packed and byte-aligned KTX pixel formats.
 func TestKTXUncompressedRoundTrip(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 255, G: 128, B: 64, A: 255})
 	for _, format := range []Format{FormatRGBA8, FormatBGRA8, FormatRGB10A2, FormatRGB565, FormatRGBA5551, FormatRGBA4444} {
@@ -156,6 +161,7 @@ func TestKTXUncompressedRoundTrip(t *testing.T) {
 	}
 }
 
+// TestKTXUncompressedR8RG8 checks uncompressed single- and two-channel KTX data.
 func TestKTXUncompressedR8RG8(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
 	tests := []struct {
@@ -205,6 +211,7 @@ func TestKTXUncompressedR8RG8(t *testing.T) {
 	}
 }
 
+// TestKTXUncompressedR8SRG8S checks signed single- and two-channel KTX data.
 func TestKTXUncompressedR8SRG8S(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 0, G: 128, B: 30, A: 40})
 	tests := []struct {
@@ -254,6 +261,7 @@ func TestKTXUncompressedR8SRG8S(t *testing.T) {
 	}
 }
 
+// TestKTXUncompressedA8 checks KTX encoding and decoding of alpha-only pixels.
 func TestKTXUncompressedA8(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
 
@@ -291,6 +299,7 @@ func TestKTXUncompressedA8(t *testing.T) {
 	}
 }
 
+// TestKTXRejectArrays checks that unsupported KTX array textures are rejected.
 func TestKTXRejectArrays(t *testing.T) {
 	header := KTXHeader{
 		Identifier:            KTXIdentifier,

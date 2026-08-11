@@ -107,6 +107,7 @@ func GenerateMipmapsInto(dst []*image.NRGBA, img image.Image, maxMipmaps int, us
 	return out
 }
 
+// fullMipCount returns the number of levels in the complete floor-halved chain.
 func fullMipCount(w, h int) int {
 	count := 1
 
@@ -243,11 +244,13 @@ func downscaleNRGBAInto(dst, src *image.NRGBA, dstW, dstH int, useSRGB bool) *im
 	return dst
 }
 
+// avg4U8 returns the nearest-rounded average of four 8-bit channel values.
 func avg4U8(a, b, c, d uint8) uint8 {
 	// #nosec G115 // max ((255*4)+2)>>2 = 255, always fits uint8.
 	return uint8((uint32(a) + uint32(b) + uint32(c) + uint32(d) + 2) >> 2)
 }
 
+// avg4LinearSRGB returns the average after converting sRGB values to linear light.
 func avg4LinearSRGB(a, b, c, d uint8) float64 {
 	return (float64(srgbToLinear[a]) +
 		float64(srgbToLinear[b]) +

@@ -14,7 +14,9 @@ const (
 	// QualityLevelBest prioritizes quality and can be slower.
 	QualityLevelBest = 8
 
+	// qualityLevelMin is the lowest accepted encoder quality level.
 	qualityLevelMin = 1
+	// qualityLevelMax is the highest accepted encoder quality level.
 	qualityLevelMax = 10
 )
 

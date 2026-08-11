@@ -589,6 +589,7 @@ func TestLSQAlphaAccumulateEquivalence(t *testing.T) {
 	}
 }
 
+// BenchmarkFindMinMax benchmarks the scalar and SIMD block min-max paths.
 func BenchmarkFindMinMax(b *testing.B) {
 	block := benchmarkBlockAlpha()
 
@@ -608,4 +609,5 @@ func BenchmarkFindMinMax(b *testing.B) {
 	})
 }
 
+// benchSinkMin and benchSinkMax retain benchmark results to prevent dead-code elimination.
 var benchSinkMin, benchSinkMax rgba8

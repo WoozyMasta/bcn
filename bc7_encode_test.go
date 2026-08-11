@@ -449,6 +449,7 @@ func TestBC7EncodeBeatsBC3(t *testing.T) {
 	}
 }
 
+// TestBC7EncodeSolid checks encoding and decoding of a solid BC7 image.
 func TestBC7EncodeSolid(t *testing.T) {
 	const w, h = 8, 8
 

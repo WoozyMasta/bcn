@@ -29,6 +29,7 @@ var lut5to8 [32]uint8
 // lut6to8 expands a 6-bit channel to 8 bits: (v*255 + 31) / 63.
 var lut6to8 [64]uint8
 
+// init initializes lookup tables for expanding packed color channels.
 func init() {
 	for i := range lut5to8 {
 		lut5to8[i] = uint8((i*255 + 15) / 31)

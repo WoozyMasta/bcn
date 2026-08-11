@@ -186,6 +186,7 @@ func goldenImage(scenario string) []byte {
 	return rgba
 }
 
+// goldenCases returns the format, image, and quality combinations with frozen hashes.
 func goldenCases() []struct {
 	name     string
 	format   Format
@@ -237,6 +238,7 @@ func goldenCases() []struct {
 	return cases
 }
 
+// goldenHash encodes a deterministic case and returns its output hash.
 func goldenHash(t *testing.T, format Format, scenario string, quality int) string {
 	t.Helper()
 

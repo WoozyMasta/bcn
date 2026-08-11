@@ -10,6 +10,7 @@ import "testing"
 // helpers (LUT, mul-shift interpolation, SIMD kernels) must stay byte-exact
 // with these over the full input domain.
 
+// refRGBAFrom565 expands RGB565 channels with the test oracle's exact rounding.
 func refRGBAFrom565(v uint16) rgba8 {
 	r := int((v >> 11) & 0x1F)
 	g := int((v >> 5) & 0x3F)
@@ -23,6 +24,7 @@ func refRGBAFrom565(v uint16) rgba8 {
 	}
 }
 
+// refBC1Palette builds a BC1 palette using the independent test oracle.
 func refBC1Palette(c0, c1 uint16) [4]rgba8 {
 	p0 := refRGBAFrom565(c0)
 	p1 := refRGBAFrom565(c1)
@@ -58,6 +60,7 @@ func refBC1Palette(c0, c1 uint16) [4]rgba8 {
 	return palette
 }
 
+// refBC3AlphaPalette builds the BC3 alpha palette using the independent test oracle.
 func refBC3AlphaPalette(a0, a1 uint8) [8]uint8 {
 	var p [8]uint8
 

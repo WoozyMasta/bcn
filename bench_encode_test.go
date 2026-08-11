@@ -11,11 +11,15 @@ import (
 )
 
 var (
+	// benchSinkBytes retains encoded image data so benchmark work remains observable.
 	benchSinkBytes []byte
-	benchSink8     [8]byte
-	benchSink16    [16]byte
+	// benchSink8 retains encoded 8-byte blocks so benchmark work remains observable.
+	benchSink8 [8]byte
+	// benchSink16 retains encoded 16-byte blocks so benchmark work remains observable.
+	benchSink16 [16]byte
 )
 
+// BenchmarkEncodeBlockBC1 benchmarks BC1 block encoding at selected quality levels.
 func BenchmarkEncodeBlockBC1(b *testing.B) {
 	block := benchmarkBlockOpaque()
 
@@ -34,6 +38,7 @@ func BenchmarkEncodeBlockBC1(b *testing.B) {
 	}
 }
 
+// BenchmarkEncodeBlockBC3 benchmarks BC3 block encoding at selected quality levels.
 func BenchmarkEncodeBlockBC3(b *testing.B) {
 	block := benchmarkBlockAlpha()
 
@@ -52,6 +57,7 @@ func BenchmarkEncodeBlockBC3(b *testing.B) {
 	}
 }
 
+// BenchmarkEncodeImageBC1 benchmarks BC1 image encoding at several dimensions.
 func BenchmarkEncodeImageBC1(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
@@ -74,6 +80,7 @@ func BenchmarkEncodeImageBC1(b *testing.B) {
 	}
 }
 
+// BenchmarkEncodeImageBC3 benchmarks BC3 image encoding at several dimensions.
 func BenchmarkEncodeImageBC3(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
@@ -96,10 +103,12 @@ func BenchmarkEncodeImageBC3(b *testing.B) {
 	}
 }
 
+// benchmarkQualityLevels returns the quality presets used by encoding benchmarks.
 func benchmarkQualityLevels() []int {
 	return []int{QualityLevelFast, QualityLevelBalanced, QualityLevelBest}
 }
 
+// benchmarkSizes returns image dimensions used by encode and decode benchmarks.
 func benchmarkSizes() []int {
 	sizes := []int{256, 512}
 	if os.Getenv("BCN_BENCH_LARGE") != "" {
@@ -109,6 +118,7 @@ func benchmarkSizes() []int {
 	return sizes
 }
 
+// qualityName returns the benchmark label for a quality level.
 func qualityName(level int) string {
 	switch level {
 	case QualityLevelFast:
@@ -125,6 +135,7 @@ func qualityName(level int) string {
 	}
 }
 
+// benchmarkBlockOpaque builds deterministic opaque pixels for block benchmarks.
 func benchmarkBlockOpaque() [16]rgba8 {
 	var block [16]rgba8
 
@@ -140,6 +151,7 @@ func benchmarkBlockOpaque() [16]rgba8 {
 	return block
 }
 
+// benchmarkBlockAlpha builds deterministic translucent pixels for block benchmarks.
 func benchmarkBlockAlpha() [16]rgba8 {
 	var block [16]rgba8
 
@@ -155,6 +167,7 @@ func benchmarkBlockAlpha() [16]rgba8 {
 	return block
 }
 
+// benchmarkRGBAOpaque builds a deterministic opaque RGBA image for benchmarks.
 func benchmarkRGBAOpaque(width, height int) []byte {
 	rgba := make([]byte, width*height*4)
 	idx := 0
@@ -175,6 +188,7 @@ func benchmarkRGBAOpaque(width, height int) []byte {
 	return rgba
 }
 
+// benchmarkRGBATranslucent builds deterministic RGBA pixels with varying alpha.
 func benchmarkRGBATranslucent(width, height int) []byte {
 	rgba := make([]byte, width*height*4)
 	idx := 0

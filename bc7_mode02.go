@@ -29,10 +29,12 @@ type bc73Mode struct {
 }
 
 var (
+	// bc7Mode0Params describes endpoint and index widths for BC7 mode 0.
 	bc7Mode0Params = bc73Mode{
 		modeVal: 0, partBits: 4, numParts: 16,
 		colorBits: 4, hasPBit: true, indexBits: 3, weights: bc7Weight3[:], nLevels: 8,
 	}
+	// bc7Mode2Params describes endpoint and index widths for BC7 mode 2.
 	bc7Mode2Params = bc73Mode{
 		modeVal: 2, partBits: 6, numParts: 64,
 		colorBits: 5, hasPBit: false, indexBits: 2, weights: bc7Weight2[:], nLevels: 4,

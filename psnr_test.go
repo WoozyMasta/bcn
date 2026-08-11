@@ -46,6 +46,7 @@ var psnrFloorsDB = map[string]float64{
 	"BC6HS/SF16/q8":      56.7639,
 }
 
+// psnrToleranceDB is the allowed PSNR difference for quality regression checks.
 const psnrToleranceDB = 0.05
 
 // psnrCases returns the encoder quality scenarios tracked for PSNR.

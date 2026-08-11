@@ -19,6 +19,7 @@ type bc7BitWriter struct {
 	pos    int
 }
 
+// put appends the low n bits of v to the block in least-significant-bit order.
 func (w *bc7BitWriter) put(v uint32, n int) {
 	for k := range n {
 		if v&(1<<uint(k)) != 0 {
@@ -33,6 +34,7 @@ func (w *bc7BitWriter) put(v uint32, n int) {
 	}
 }
 
+// block serializes the writer's bit window as a 16-byte BC7 block.
 func (w *bc7BitWriter) block() []byte {
 	b := make([]byte, 16)
 	binary.LittleEndian.PutUint64(b[0:8], w.lo)
@@ -75,6 +77,7 @@ func px(block [64]byte, row, col int) [4]byte {
 	return [4]byte{block[o], block[o+1], block[o+2], block[o+3]}
 }
 
+// TestBC7DecodeMode6Solid checks decoding of equal endpoints in mode 6.
 func TestBC7DecodeMode6Solid(t *testing.T) {
 	// Equal endpoints (p-bit 0): every texel decodes to (v7<<1) per channel.
 	var idx [16]uint32
@@ -93,6 +96,7 @@ func TestBC7DecodeMode6Solid(t *testing.T) {
 	}
 }
 
+// TestBC7DecodeMode6Endpoints checks mode 6 endpoint and index selection.
 func TestBC7DecodeMode6Endpoints(t *testing.T) {
 	// Distinct endpoints; index 0 selects ep0, index 15 selects ep1.
 	idx := [16]uint32{}
@@ -115,6 +119,7 @@ func TestBC7DecodeMode6Endpoints(t *testing.T) {
 	}
 }
 
+// TestBC7DecodeNoPanic checks varied and truncated BC7 payloads do not panic.
 func TestBC7DecodeNoPanic(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	dims := [][2]int{{1, 1}, {3, 5}, {4, 4}, {7, 9}, {16, 16}}
@@ -146,6 +151,7 @@ func TestBC7DecodeNoPanic(t *testing.T) {
 	}
 }
 
+// TestBC7KTXRoundTripRead checks BC7 payload round-tripping through KTX.
 func TestBC7KTXRoundTripRead(t *testing.T) {
 	idx := [16]uint32{}
 	block := bc7Mode6(100, 50, 30, 120, 0, 100, 50, 30, 120, 0, idx)
@@ -178,6 +184,7 @@ func TestBC7KTXRoundTripRead(t *testing.T) {
 	}
 }
 
+// TestBC7DDSDX10Read checks BC7 payload decoding from a DX10 DDS container.
 func TestBC7DDSDX10Read(t *testing.T) {
 	idx := [16]uint32{}
 	block := bc7Mode6(100, 50, 30, 120, 0, 100, 50, 30, 120, 0, idx)

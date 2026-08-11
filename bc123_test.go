@@ -11,6 +11,7 @@ import (
 	"testing"
 )
 
+// TestBC1SolidBlock checks encoding and decoding of a solid BC1 block.
 func TestBC1SolidBlock(t *testing.T) {
 	c := color.NRGBA{R: 248, G: 252, B: 248, A: 255}
 	img := SolidImage(4, 4, c)
@@ -36,6 +37,7 @@ func TestBC1SolidBlock(t *testing.T) {
 	}
 }
 
+// TestBC2AlphaQuantization checks BC2's explicit 4-bit alpha quantization.
 func TestBC2AlphaQuantization(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 100, G: 150, B: 200, A: 0})
 	for i := range 16 {
@@ -63,6 +65,7 @@ func TestBC2AlphaQuantization(t *testing.T) {
 	}
 }
 
+// TestBC3AlphaConstant checks that BC3 preserves a constant alpha block.
 func TestBC3AlphaConstant(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 10, G: 20, B: 30, A: 200})
 
@@ -166,6 +169,7 @@ func TestBC3NohqStyleMultiBlock(t *testing.T) {
 	}
 }
 
+// TestDDSRoundTrip checks BCn image encoding and decoding through DDS.
 func TestDDSRoundTrip(t *testing.T) {
 	img := SolidImage(8, 8, color.NRGBA{R: 180, G: 60, B: 220, A: 255})
 
@@ -197,6 +201,7 @@ func TestDDSRoundTrip(t *testing.T) {
 	}
 }
 
+// TestDDSCubemapMipmaps checks DDS cubemap face and mipmap round-tripping.
 func TestDDSCubemapMipmaps(t *testing.T) {
 	images := []image.Image{
 		SolidImage(8, 8, color.NRGBA{R: 255, G: 0, B: 0, A: 255}),
@@ -240,6 +245,7 @@ func TestDDSCubemapMipmaps(t *testing.T) {
 	}
 }
 
+// absDiffU8 returns the absolute difference between two 8-bit values.
 func absDiffU8(a, b uint8) uint8 {
 	if a > b {
 		return a - b

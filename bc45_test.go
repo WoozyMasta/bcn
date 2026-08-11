@@ -11,6 +11,7 @@ import (
 	"testing"
 )
 
+// TestBC4RoundTrip checks BC4 encoding and decoding of a single-channel image.
 func TestBC4RoundTrip(t *testing.T) {
 	img := SolidImage(8, 8, color.NRGBA{R: 10, G: 20, B: 30, A: 255})
 
@@ -31,6 +32,7 @@ func TestBC4RoundTrip(t *testing.T) {
 	}
 }
 
+// TestBC5RoundTrip checks BC5 encoding and decoding of a two-channel image.
 func TestBC5RoundTrip(t *testing.T) {
 	img := SolidImage(8, 8, color.NRGBA{R: 10, G: 200, B: 30, A: 255})
 
@@ -51,6 +53,7 @@ func TestBC5RoundTrip(t *testing.T) {
 	}
 }
 
+// TestDDSBC4BC5 checks DDS read and write support for BC4 and BC5.
 func TestDDSBC4BC5(t *testing.T) {
 	img := SolidImage(8, 8, color.NRGBA{R: 100, G: 150, B: 200, A: 255})
 
@@ -74,6 +77,7 @@ func TestDDSBC4BC5(t *testing.T) {
 	}
 }
 
+// TestBC4SDecodeSpecialPalette checks signed BC4's palette when endpoints are ordered.
 func TestBC4SDecodeSpecialPalette(t *testing.T) {
 	var block [8]byte
 
@@ -108,6 +112,7 @@ func TestBC4SDecodeSpecialPalette(t *testing.T) {
 	}
 }
 
+// TestBC4SDecodeClampsNegativeOneEndpoint checks SNORM decoding at the -1 endpoint.
 func TestBC4SDecodeClampsNegativeOneEndpoint(t *testing.T) {
 	block := [8]byte{0x80, 0x7F} // int8(-128), int8(127)
 	if got := decodeSignedAlphaBlock(block[:]); got[0] != -127 {
@@ -115,6 +120,7 @@ func TestBC4SDecodeClampsNegativeOneEndpoint(t *testing.T) {
 	}
 }
 
+// TestBC4SBC5SRoundTrip checks encoding and decoding of signed BC4 and BC5.
 func TestBC4SBC5SRoundTrip(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
 	for i := 0; i < len(img.Pix); i += 4 {
@@ -142,6 +148,7 @@ func TestBC4SBC5SRoundTrip(t *testing.T) {
 	}
 }
 
+// TestDDSBC4SBC5S checks DDS read and write support for signed BC4 and BC5.
 func TestDDSBC4SBC5S(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 128, G: 128, A: 255})
 	for _, format := range []Format{FormatBC4S, FormatBC5S} {

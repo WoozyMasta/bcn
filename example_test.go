@@ -12,6 +12,7 @@ import (
 	"github.com/woozymasta/bcn"
 )
 
+// ExampleEncodeImage shows how to encode an image as BC1 blocks.
 func ExampleEncodeImage() {
 	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
 
@@ -31,6 +32,7 @@ func ExampleEncodeImage() {
 	// 8 (0,0)-(4,4)
 }
 
+// ExampleEncodeDDSWithOptions shows how to encode an image and mipmaps into DDS.
 func ExampleEncodeDDSWithOptions() {
 	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
 
@@ -53,6 +55,7 @@ func ExampleEncodeDDSWithOptions() {
 	// BC3 1 3 true
 }
 
+// ExampleEncodeBC6H shows how to encode RGB half-float pixels as BC6H.
 func ExampleEncodeBC6H() {
 	const width, height = 4, 4
 

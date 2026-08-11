@@ -9,6 +9,7 @@ import (
 	"testing"
 )
 
+// BenchmarkEncodeImageBC2 benchmarks BC2 image encoding.
 func BenchmarkEncodeImageBC2(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
@@ -31,6 +32,7 @@ func BenchmarkEncodeImageBC2(b *testing.B) {
 	}
 }
 
+// BenchmarkEncodeImageBC4 benchmarks BC4 image encoding.
 func BenchmarkEncodeImageBC4(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
@@ -53,6 +55,7 @@ func BenchmarkEncodeImageBC4(b *testing.B) {
 	}
 }
 
+// BenchmarkEncodeImageBC5 benchmarks BC5 image encoding.
 func BenchmarkEncodeImageBC5(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
@@ -75,6 +78,7 @@ func BenchmarkEncodeImageBC5(b *testing.B) {
 	}
 }
 
+// BenchmarkEncodeImageBC4S benchmarks signed BC4 image encoding.
 func BenchmarkEncodeImageBC4S(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
@@ -97,6 +101,7 @@ func BenchmarkEncodeImageBC4S(b *testing.B) {
 	}
 }
 
+// BenchmarkEncodeImageBC5S benchmarks signed BC5 image encoding.
 func BenchmarkEncodeImageBC5S(b *testing.B) {
 	sizes := benchmarkSizes()
 	for _, size := range sizes {
@@ -119,6 +124,7 @@ func BenchmarkEncodeImageBC5S(b *testing.B) {
 	}
 }
 
+// BenchmarkDecodeImageBC2 benchmarks BC2 image decoding.
 func BenchmarkDecodeImageBC2(b *testing.B) {
 	sizes := benchmarkSizes()
 	opts := &EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128}
@@ -148,6 +154,7 @@ func BenchmarkDecodeImageBC2(b *testing.B) {
 	}
 }
 
+// BenchmarkDecodeImageBC4 benchmarks BC4 image decoding.
 func BenchmarkDecodeImageBC4(b *testing.B) {
 	sizes := benchmarkSizes()
 	opts := &EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128}
@@ -177,6 +184,7 @@ func BenchmarkDecodeImageBC4(b *testing.B) {
 	}
 }
 
+// BenchmarkDecodeImageBC5 benchmarks BC5 image decoding.
 func BenchmarkDecodeImageBC5(b *testing.B) {
 	sizes := benchmarkSizes()
 	opts := &EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128}
@@ -206,6 +214,7 @@ func BenchmarkDecodeImageBC5(b *testing.B) {
 	}
 }
 
+// BenchmarkDecodeImageBC4S benchmarks signed BC4 image decoding.
 func BenchmarkDecodeImageBC4S(b *testing.B) {
 	sizes := benchmarkSizes()
 	opts := &EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128}
@@ -235,6 +244,7 @@ func BenchmarkDecodeImageBC4S(b *testing.B) {
 	}
 }
 
+// BenchmarkDecodeImageBC5S benchmarks signed BC5 image decoding.
 func BenchmarkDecodeImageBC5S(b *testing.B) {
 	sizes := benchmarkSizes()
 	opts := &EncodeOptions{QualityLevel: QualityLevelFast, AlphaThreshold: 128}

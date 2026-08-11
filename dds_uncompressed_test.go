@@ -11,6 +11,7 @@ import (
 	"testing"
 )
 
+// TestDDSUncompressedRGBA checks DDS round-tripping of uncompressed RGBA pixels.
 func TestDDSUncompressedRGBA(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
 
@@ -45,6 +46,7 @@ func TestDDSUncompressedRGBA(t *testing.T) {
 	}
 }
 
+// TestDDSUncompressedBGRA checks DDS round-tripping of uncompressed BGRA pixels.
 func TestDDSUncompressedBGRA(t *testing.T) {
 	img := SolidImage(4, 4, color.NRGBA{R: 5, G: 15, B: 25, A: 255})
 
@@ -79,6 +81,7 @@ func TestDDSUncompressedBGRA(t *testing.T) {
 	}
 }
 
+// TestDDSUncompressedBGRX checks DDS decoding of BGRX pixels and opaque alpha.
 func TestDDSUncompressedBGRX(t *testing.T) {
 	img := SolidImage(1, 1, color.NRGBA{R: 5, G: 15, B: 25, A: 40})
 
@@ -114,6 +117,7 @@ func TestDDSUncompressedBGRX(t *testing.T) {
 	}
 }
 
+// TestDDSUncompressedR8RG8 checks DDS support for uncompressed R8 and RG8 data.
 func TestDDSUncompressedR8RG8(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
 	tests := []struct {
@@ -167,6 +171,7 @@ func TestDDSUncompressedR8RG8(t *testing.T) {
 	}
 }
 
+// TestDDSUncompressedR8SRG8S checks DDS support for signed R8S and RG8S data.
 func TestDDSUncompressedR8SRG8S(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 0, G: 128, B: 30, A: 40})
 	tests := []struct {
@@ -216,6 +221,7 @@ func TestDDSUncompressedR8SRG8S(t *testing.T) {
 	}
 }
 
+// TestDDSUncompressedA8 checks DDS encoding and decoding of alpha-only pixels.
 func TestDDSUncompressedA8(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
 
@@ -254,6 +260,7 @@ func TestDDSUncompressedA8(t *testing.T) {
 	}
 }
 
+// TestPacked16EncodeDecode checks RGB565, RGBA5551, and RGBA4444 conversion.
 func TestPacked16EncodeDecode(t *testing.T) {
 	tests := []struct {
 		format Format
@@ -291,6 +298,7 @@ func TestPacked16EncodeDecode(t *testing.T) {
 	}
 }
 
+// TestRGB8BGR8DDSAndKTX checks 24-bit RGB and BGR data in both containers.
 func TestRGB8BGR8DDSAndKTX(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 10, G: 20, B: 30, A: 40})
 	tests := []struct {
@@ -363,6 +371,7 @@ func TestRGB8BGR8DDSAndKTX(t *testing.T) {
 	}
 }
 
+// TestRGB10A2EncodeDecode checks conversion of packed RGB10A2 channel values.
 func TestRGB10A2EncodeDecode(t *testing.T) {
 	const packed = uint32(0xA02003FF) // R=1023, G=0, B=514, A=2.
 
@@ -388,6 +397,7 @@ func TestRGB10A2EncodeDecode(t *testing.T) {
 	}
 }
 
+// TestDDSDX10UncompressedRead checks reading supported DX10 uncompressed formats.
 func TestDDSDX10UncompressedRead(t *testing.T) {
 	tests := []struct {
 		name    string

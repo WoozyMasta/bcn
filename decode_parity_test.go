@@ -12,8 +12,10 @@ import (
 	"testing"
 )
 
+// parityDir is the directory containing external decoder parity fixtures.
 const parityDir = "testdata/parity/"
 
+// parityPublicCase describes one format's public API parity fixture.
 type parityPublicCase struct {
 	name      string
 	format    Format
@@ -21,6 +23,7 @@ type parityPublicCase struct {
 	maxDelta  byte
 }
 
+// parityPublicCases lists compressed formats checked through the public decode API.
 var parityPublicCases = []parityPublicCase{
 	{"BC1", FormatBC1, 8, 1},
 	{"BC2", FormatBC2, 16, 1},
@@ -30,6 +33,7 @@ var parityPublicCases = []parityPublicCase{
 	{"BC7", FormatBC7, 16, 0},
 }
 
+// parityFile reads one decoder parity fixture from parityDir.
 func parityFile(t *testing.T, name string) []byte {
 	t.Helper()
 
@@ -60,6 +64,7 @@ func parityBytes(t *testing.T, format string, block, got, want []byte, index int
 	}
 }
 
+// byteDelta returns the absolute difference between two byte values.
 func byteDelta(a, b byte) byte {
 	if a > b {
 		return a - b
@@ -68,6 +73,7 @@ func byteDelta(a, b byte) byte {
 	return b - a
 }
 
+// parityRGBA checks a block decoder against its external RGBA fixture.
 func parityRGBA(t *testing.T, format string, blockSize int, maxDelta byte, decode func([]byte) [64]byte) {
 	t.Helper()
 
@@ -83,6 +89,7 @@ func parityRGBA(t *testing.T, format string, blockSize int, maxDelta byte, decod
 	}
 }
 
+// TestDecodeParityFixtures compares block decoders with external reference fixtures.
 func TestDecodeParityFixtures(t *testing.T) {
 	t.Run("BC1", func(t *testing.T) { parityRGBA(t, "bc1", 8, 1, decodeBlockBC1) })
 	t.Run("BC2", func(t *testing.T) { parityRGBA(t, "bc2", 16, 1, decodeBlockBC2) })
@@ -94,6 +101,7 @@ func TestDecodeParityFixtures(t *testing.T) {
 	t.Run("BC7", func(t *testing.T) { parityRGBA(t, "bc7", 16, 0, decodeBlockBC7) })
 }
 
+// TestDecodeParityPublicAPI checks public image decoders against reference fixtures.
 func TestDecodeParityPublicAPI(t *testing.T) {
 	for _, tc := range parityPublicCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,6 +114,7 @@ func TestDecodeParityPublicAPI(t *testing.T) {
 	}
 }
 
+// TestDecodeParityPublicAPIGolden checks stable hashes for public API decode results.
 func TestDecodeParityPublicAPIGolden(t *testing.T) {
 	expected := map[string]string{
 		"BC1": "b3e4d9549f32b88ff0b00dad06d1f79f91f4bfedc42a51a0cccf96a73febb787",
@@ -133,6 +142,7 @@ func TestDecodeParityPublicAPIGolden(t *testing.T) {
 	}
 }
 
+// decodeParityPublic decodes one fixture through its format-specific public API.
 func decodeParityPublic(t *testing.T, tc parityPublicCase) []byte {
 	t.Helper()
 
@@ -149,6 +159,7 @@ func decodeParityPublic(t *testing.T, tc parityPublicCase) []byte {
 	return got
 }
 
+// parityPublicExpected builds the expected public decode bytes for a fixture.
 func parityPublicExpected(t *testing.T, format Format, prefix string, blockCount int) []byte {
 	t.Helper()
 
@@ -183,6 +194,7 @@ func parityPublicExpected(t *testing.T, format Format, prefix string, blockCount
 	}
 }
 
+// parityBC4 checks BC4 scalar output against the external reference fixture.
 func parityBC4(t *testing.T) {
 	blocks, want := parityFile(t, "bc4.blocks"), parityFile(t, "bc4.r")
 	if len(blocks)%8 != 0 || len(want) != len(blocks)/8*16 {
@@ -196,6 +208,7 @@ func parityBC4(t *testing.T) {
 	}
 }
 
+// parityBC5 checks BC5 channel output against the external reference fixture.
 func parityBC5(t *testing.T) {
 	blocks, want := parityFile(t, "bc5.blocks"), parityFile(t, "bc5.rg")
 	if len(blocks)%16 != 0 || len(want) != len(blocks)/16*32 {
@@ -216,6 +229,7 @@ func parityBC5(t *testing.T) {
 	}
 }
 
+// parityBC6H checks BC6H half-float output against a signed or unsigned fixture.
 func parityBC6H(t *testing.T, fixture string, signed bool) {
 	blocks, want := parityFile(t, "bc6h.blocks"), parityFile(t, fixture)
 	if len(blocks)%16 != 0 || len(want) != len(blocks)/16*96 {

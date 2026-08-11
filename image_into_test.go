@@ -28,6 +28,7 @@ func intoGradient(w, h int) *image.NRGBA {
 	return img
 }
 
+// TestEncodeImageIntoMatches checks that caller-buffer encoding matches allocation APIs.
 func TestEncodeImageIntoMatches(t *testing.T) {
 	// 18x14 is not a multiple of 4, exercising edge-block replication.
 	img := intoGradient(18, 14)
@@ -54,6 +55,7 @@ func TestEncodeImageIntoMatches(t *testing.T) {
 	}
 }
 
+// TestEncodeImageIntoReusesBuffer checks reuse of a sufficiently large output buffer.
 func TestEncodeImageIntoReusesBuffer(t *testing.T) {
 	big := intoGradient(64, 64)
 	small := intoGradient(16, 16)
@@ -84,6 +86,7 @@ func TestEncodeImageIntoReusesBuffer(t *testing.T) {
 	}
 }
 
+// TestDecodeImageIntoMatchesAndReuses checks decode parity and destination buffer reuse.
 func TestDecodeImageIntoMatchesAndReuses(t *testing.T) {
 	img := intoGradient(32, 24)
 
@@ -135,6 +138,7 @@ func TestDecodeImageIntoMatchesAndReuses(t *testing.T) {
 	}
 }
 
+// TestGenerateMipmapsIntoMatches checks that caller-buffer mipmaps match generated levels.
 func TestGenerateMipmapsIntoMatches(t *testing.T) {
 	// Non-power-of-two so the chain exercises edge replication.
 	img := intoGradient(40, 24)
@@ -156,6 +160,7 @@ func TestGenerateMipmapsIntoMatches(t *testing.T) {
 	}
 }
 
+// TestGenerateMipmapsIntoReuses checks reuse of existing mip image buffers.
 func TestGenerateMipmapsIntoReuses(t *testing.T) {
 	big := intoGradient(64, 64)
 	pool := GenerateMipmapsInto(nil, big, 0, false)

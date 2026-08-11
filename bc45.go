@@ -76,7 +76,9 @@ func DecodeBC5SWithOptions(data []byte, width, height int, opts *DecodeOptions) 
 type bc4Channel int
 
 const (
+	// bc4ChannelR selects the red source channel.
 	bc4ChannelR bc4Channel = iota
+	// bc4ChannelG selects the green source channel.
 	bc4ChannelG
 )
 

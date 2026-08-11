@@ -88,6 +88,7 @@ const (
 	FormatDXT5 = FormatBC3
 )
 
+// String returns the format's BCn or uncompressed name.
 func (f Format) String() string {
 	switch f {
 	case FormatBC1:

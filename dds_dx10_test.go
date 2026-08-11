@@ -10,6 +10,7 @@ import (
 	"testing"
 )
 
+// TestDDSDX10BCSRGBRead checks DX10 DDS decoding for BC sRGB formats.
 func TestDDSDX10BCSRGBRead(t *testing.T) {
 	tests := []struct {
 		name   string

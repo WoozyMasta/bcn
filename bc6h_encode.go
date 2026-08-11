@@ -458,6 +458,7 @@ func bc6hSwap2Sub(pq *[16][3]int, blk32 *[48]int32, ep0, ep1 *[3]int, idx *[16]b
 	bc6hReassign2Sub(pq, blk32, ep0, ep1, idx, part, subset)
 }
 
+// bc6hReassign2Sub recomputes indices for one subset after endpoint reversal.
 func bc6hReassign2Sub(pq *[16][3]int, blk32 *[48]int32, ep0, ep1 *[3]int, idx *[16]byte, part, subset int) {
 	tmp := bc6hFindIdx2(blk32, pq, *ep0, *ep1, part, subset)
 	for i := range 16 {
@@ -538,6 +539,7 @@ type bc6hModeDesc struct {
 	transformed bool
 }
 
+// bc6hModes stores the endpoint bit widths and subset layout for each encoder mode.
 var bc6hModes = [14]bc6hModeDesc{
 	{10, [3]int{5, 5, 5}, 2, true},     // mode 0
 	{7, [3]int{6, 6, 6}, 2, true},      // mode 1

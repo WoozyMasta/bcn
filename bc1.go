@@ -61,6 +61,7 @@ func bc1OpaquePaletteLE(c0, c1 uint16) [4]uint32 {
 	return bc1PaletteToLE(p)
 }
 
+// bc1PaletteToLE packs the four RGBA palette colors into little-endian words.
 func bc1PaletteToLE(p [4]rgba8) [4]uint32 {
 	var pal [4]uint32
 
