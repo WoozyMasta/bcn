@@ -6,6 +6,16 @@ package bcn
 
 import "encoding/binary"
 
+const (
+	// bc4ChannelR selects the red source channel.
+	bc4ChannelR bc4Channel = iota
+	// bc4ChannelG selects the green source channel.
+	bc4ChannelG
+)
+
+// bc4Channel selects which pixel channel feeds a BC4 alpha block.
+type bc4Channel int
+
 // EncodeBC4 encodes an RGBA image into BC4 blocks using the red channel.
 // Other channels are ignored.
 func EncodeBC4(rgba []byte, width, height int) ([]byte, error) {
@@ -71,16 +81,6 @@ func DecodeBC5S(data []byte, width, height int) ([]byte, error) {
 func DecodeBC5SWithOptions(data []byte, width, height int, opts *DecodeOptions) ([]byte, error) {
 	return decodeBlocksWithOptions(data, width, height, FormatBC5S, opts)
 }
-
-// bc4Channel selects which pixel channel feeds a BC4 alpha block.
-type bc4Channel int
-
-const (
-	// bc4ChannelR selects the red source channel.
-	bc4ChannelR bc4Channel = iota
-	// bc4ChannelG selects the green source channel.
-	bc4ChannelG
-)
 
 // encodeBlockBC4 encodes one 4x4 block using a selected channel source.
 func encodeBlockBC4(block [16]rgba8, opts EncodeOptions, channel bc4Channel) [8]byte {

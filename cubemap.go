@@ -4,9 +4,6 @@
 
 package bcn
 
-// CubeFace identifies cubemap face order used by EncodeDDS/KTX.
-type CubeFace int
-
 const (
 	// CubeFacePosX is +X.
 	CubeFacePosX CubeFace = iota
@@ -21,3 +18,6 @@ const (
 	// CubeFaceNegZ is -Z.
 	CubeFaceNegZ
 )
+
+// CubeFace identifies cubemap face order used by EncodeDDS/KTX.
+type CubeFace int

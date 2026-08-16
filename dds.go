@@ -412,6 +412,48 @@ func (d *DDS) Write(w io.Writer) error {
 	return nil
 }
 
+// DecodeDDS decodes the first face/mip level of a DDS into an image.
+// This is a convenience wrapper around ReadDDS + DecodeImageWithOptions with nil options.
+func DecodeDDS(r io.Reader) (*DDS, *image.NRGBA, error) {
+	return DecodeDDSWithOptions(r, nil)
+}
+
+// DecodeDDSWithOptions decodes the first face/mip level of a DDS into an image with options.
+// This is a convenience wrapper around ReadDDS + DecodeImageWithOptions.
+func DecodeDDSWithOptions(r io.Reader, opts *DecodeOptions) (*DDS, *image.NRGBA, error) {
+	d, err := ReadDDS(r)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if len(d.Faces) == 0 || len(d.Faces[0].Mipmaps) == 0 {
+		return d, nil, ErrNoMipmaps
+	}
+
+	img, err := DecodeImageWithOptions(d.Faces[0].Mipmaps[0], d.Width, d.Height, d.Format, opts)
+	if err != nil {
+		return d, nil, err
+	}
+
+	return d, img, nil
+}
+
+// EncodeDDS encodes an image into a DDS with a single mip level.
+func EncodeDDS(img image.Image, format Format) (*DDS, error) {
+	return EncodeDDSWithOptions([]image.Image{img}, format, nil)
+}
+
+// EncodeDDSWithOptions encodes 1 image (2D) or 6 images (cubemap) into a DDS.
+// Mipmaps are generated when EncodeOptions.GenerateMipmaps is true.
+func EncodeDDSWithOptions(images []image.Image, format Format, opts *EncodeOptions) (*DDS, error) {
+	faces, width, height, err := encodeFacesWithOptions(images, format, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	return &DDS{Format: format, Width: width, Height: height, Faces: faces}, nil
+}
+
 // ddsFormatFromHeader resolves BCn/uncompressed format from classic or DX10 DDS headers.
 func ddsFormatFromHeader(r io.Reader, header *DDSHeader) (Format, *DDSHeaderDX10, error) {
 	pf := header.PixelFormat
@@ -577,46 +619,4 @@ func mipSize(format Format, width, height int) int {
 	}
 
 	return width * height * blockSize
-}
-
-// DecodeDDS decodes the first face/mip level of a DDS into an image.
-// This is a convenience wrapper around ReadDDS + DecodeImageWithOptions with nil options.
-func DecodeDDS(r io.Reader) (*DDS, *image.NRGBA, error) {
-	return DecodeDDSWithOptions(r, nil)
-}
-
-// DecodeDDSWithOptions decodes the first face/mip level of a DDS into an image with options.
-// This is a convenience wrapper around ReadDDS + DecodeImageWithOptions.
-func DecodeDDSWithOptions(r io.Reader, opts *DecodeOptions) (*DDS, *image.NRGBA, error) {
-	d, err := ReadDDS(r)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	if len(d.Faces) == 0 || len(d.Faces[0].Mipmaps) == 0 {
-		return d, nil, ErrNoMipmaps
-	}
-
-	img, err := DecodeImageWithOptions(d.Faces[0].Mipmaps[0], d.Width, d.Height, d.Format, opts)
-	if err != nil {
-		return d, nil, err
-	}
-
-	return d, img, nil
-}
-
-// EncodeDDS encodes an image into a DDS with a single mip level.
-func EncodeDDS(img image.Image, format Format) (*DDS, error) {
-	return EncodeDDSWithOptions([]image.Image{img}, format, nil)
-}
-
-// EncodeDDSWithOptions encodes 1 image (2D) or 6 images (cubemap) into a DDS.
-// Mipmaps are generated when EncodeOptions.GenerateMipmaps is true.
-func EncodeDDSWithOptions(images []image.Image, format Format, opts *EncodeOptions) (*DDS, error) {
-	faces, width, height, err := encodeFacesWithOptions(images, format, opts)
-	if err != nil {
-		return nil, err
-	}
-
-	return &DDS{Format: format, Width: width, Height: height, Faces: faces}, nil
 }

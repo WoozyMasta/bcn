@@ -6,28 +6,6 @@ package bcn
 
 import "testing"
 
-// These fuzz targets assert that every SIMD kernel stays byte-exact with its
-// scalar reference on coverage-guided inputs, and that the public encode/decode
-// entry points never panic on arbitrary data. They complement the exhaustive
-// and random equivalence tests in kernels_test.go.
-
-// fuzzWeights derives a weight set from one seed byte.
-func fuzzWeights(b byte) rgbWeightsFP {
-	switch b & 3 {
-	case 0:
-		return defaultWeightsFP
-
-	case 1:
-		return balancedWeightsFP
-
-	case 2:
-		return rgbWeightsFP{r: 1, g: 1, b: 1}
-
-	default:
-		return rgbWeightsFP{r: 1024, g: 0, b: 0}
-	}
-}
-
 // FuzzScoreBC1Palette compares the score kernel with the scalar reference.
 func FuzzScoreBC1Palette(f *testing.F) {
 	f.Add(make([]byte, 67))
@@ -160,4 +138,26 @@ func FuzzDecodeNoPanic(f *testing.F) {
 			t.Fatalf("decode %v %dx%d: output length %d, want %d", format, width, height, len(out), width*height*4)
 		}
 	})
+}
+
+// These fuzz targets assert that every SIMD kernel stays byte-exact with its
+// scalar reference on coverage-guided inputs, and that the public encode/decode
+// entry points never panic on arbitrary data. They complement the exhaustive
+// and random equivalence tests in kernels_test.go.
+
+// fuzzWeights derives a weight set from one seed byte.
+func fuzzWeights(b byte) rgbWeightsFP {
+	switch b & 3 {
+	case 0:
+		return defaultWeightsFP
+
+	case 1:
+		return balancedWeightsFP
+
+	case 2:
+		return rgbWeightsFP{r: 1, g: 1, b: 1}
+
+	default:
+		return rgbWeightsFP{r: 1024, g: 0, b: 0}
+	}
 }

@@ -6,6 +6,23 @@ package bcn
 
 import "encoding/binary"
 
+// bc7ModeHasPBits marks the modes (0,1,3,6,7) that carry per-endpoint P-bits.
+const bc7ModeHasPBits = 0b11001011
+
+// BC7 interpolation weight tables for 2/3/4-bit indices (aWeight2/3/4 in bcdec).
+var (
+	bc7Weight2 = [4]int32{0, 21, 43, 64}
+	bc7Weight3 = [8]int32{0, 9, 18, 27, 37, 46, 55, 64}
+	bc7Weight4 = [16]int32{0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64}
+)
+
+// bc7ColorBits and bc7AlphaBits are the RGB
+// and alpha endpoint precisions per mode (actual_bits_count rows in bcdec).
+var (
+	bc7ColorBits = [8]int{4, 6, 5, 7, 5, 7, 7, 5}
+	bc7AlphaBits = [8]int{0, 0, 0, 0, 6, 8, 7, 5}
+)
+
 // Shared BPTC (BC6H/BC7) bit-stream reader and BC7 mode tables.
 // The decoders are ported from bcdec.h (MIT/Unlicense, (c) 2022 Sergii Kudlai);
 // the large partition tables live in bptc_tables.go.
@@ -14,6 +31,14 @@ import "encoding/binary"
 // and pulls fields LSB-first, matching the BPTC bit layout used by bcdec.
 type bptcReader struct {
 	lo, hi uint64
+}
+
+// bptcWriter is the inverse of bptcReader:
+// it appends fields LSB-first into a little-endian 128-bit window,
+// so encoded blocks decode with the same layout.
+type bptcWriter struct {
+	lo, hi uint64
+	pos    int
 }
 
 // newBPTCReader loads a 16-byte block into the 128-bit reader window.
@@ -47,14 +72,6 @@ func (r *bptcReader) readN(n int) int32 {
 	return int32(r.read(n))
 }
 
-// bptcWriter is the inverse of bptcReader:
-// it appends fields LSB-first into a little-endian 128-bit window,
-// so encoded blocks decode with the same layout.
-type bptcWriter struct {
-	lo, hi uint64
-	pos    int
-}
-
 // put appends the low n bits of v at the current position and advances.
 // The field is inserted in one shift-and-mask step,
 // splitting across the 64-bit halves only when it straddles the boundary (n is 1..32).
@@ -85,23 +102,6 @@ func (w *bptcWriter) bytes() [16]byte {
 
 	return b
 }
-
-// BC7 interpolation weight tables for 2/3/4-bit indices (aWeight2/3/4 in bcdec).
-var (
-	bc7Weight2 = [4]int32{0, 21, 43, 64}
-	bc7Weight3 = [8]int32{0, 9, 18, 27, 37, 46, 55, 64}
-	bc7Weight4 = [16]int32{0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64}
-)
-
-// bc7ColorBits and bc7AlphaBits are the RGB
-// and alpha endpoint precisions per mode (actual_bits_count rows in bcdec).
-var (
-	bc7ColorBits = [8]int{4, 6, 5, 7, 5, 7, 7, 5}
-	bc7AlphaBits = [8]int{0, 0, 0, 0, 6, 8, 7, 5}
-)
-
-// bc7ModeHasPBits marks the modes (0,1,3,6,7) that carry per-endpoint P-bits.
-const bc7ModeHasPBits = 0b11001011
 
 // bc7Interpolate blends two endpoint components by a weight table entry,
 // rounding to the nearest 8-bit value: (a*(64-w) + b*w + 32) >> 6.

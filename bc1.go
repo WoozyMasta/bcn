@@ -6,6 +6,9 @@ package bcn
 
 import "encoding/binary"
 
+// maxBlockErr is an effectively infinite cutoff for bc1BlockError.
+const maxBlockErr = int64(1) << 62
+
 // EncodeBC1 encodes an RGBA image (NRGBA layout) into BC1 blocks.
 // The input length must be width*height*4.
 func EncodeBC1(rgba []byte, width, height int) ([]byte, error) {
@@ -270,9 +273,6 @@ func packBC1IndicesGeneric(
 
 	return indices
 }
-
-// maxBlockErr is an effectively infinite cutoff for bc1BlockError.
-const maxBlockErr = int64(1) << 62
 
 // weightedDist computes fixed-point weighted RGB SSE between a pixel
 // (pre-split into int32 channels) and one palette entry.

@@ -6,6 +6,13 @@ package bcn
 
 import "sync"
 
+var (
+	// encodePoolsMu protects encodePools map by worker-count key.
+	encodePoolsMu sync.Mutex
+	// encodePools reuses worker pools across calls with the same worker count.
+	encodePools = map[int]*encodePool{}
+)
+
 // encodeJob carries a contiguous block range for parallel encoding.
 type encodeJob struct {
 	rgba    []byte
@@ -55,13 +62,6 @@ func (p *encodePool) worker() {
 		job.wg.Done()
 	}
 }
-
-var (
-	// encodePoolsMu protects encodePools map by worker-count key.
-	encodePoolsMu sync.Mutex
-	// encodePools reuses worker pools across calls with the same worker count.
-	encodePools = map[int]*encodePool{}
-)
 
 // getEncodePool returns (or creates) a reusable pool for the requested worker count.
 func getEncodePool(workers int) *encodePool {

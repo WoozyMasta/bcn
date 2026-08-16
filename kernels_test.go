@@ -6,50 +6,8 @@ package bcn
 
 import "testing"
 
-// kernelTestBlocks yields edge-case and pseudo-random blocks for equivalence tests.
-func kernelTestBlocks() [][16]rgba8 {
-	var blocks [][16]rgba8
-
-	var b [16]rgba8
-
-	blocks = append(blocks, b) // all zero
-
-	for i := range b {
-		b[i] = rgba8{255, 255, 255, 255}
-	}
-
-	blocks = append(blocks, b) // all max
-
-	for i := range b {
-		v := uint8(i * 17)
-		b[i] = rgba8{v, 255 - v, v / 2, v | 0x80}
-	}
-
-	blocks = append(blocks, b) // gradient
-
-	for k := range 16 {
-		b = [16]rgba8{}
-		b[k] = rgba8{255, 1, 254, 2}
-		blocks = append(blocks, b) // single-pixel extremes at every position
-	}
-
-	state := uint32(0xC0FFEE01)
-	next := func() uint8 {
-		state = state*1664525 + 1013904223
-
-		return uint8(state >> 24)
-	}
-
-	for range 100_000 {
-		for i := range b {
-			b[i] = rgba8{next(), next(), next(), next()}
-		}
-
-		blocks = append(blocks, b)
-	}
-
-	return blocks
-}
+// benchSinkMin and benchSinkMax retain benchmark results to prevent dead-code elimination.
+var benchSinkMin, benchSinkMax rgba8
 
 // TestFindMinMaxEquivalence verifies the dispatched kernel against the
 // pure-Go reference byte-exactly over edge and random blocks.
@@ -62,48 +20,6 @@ func TestFindMinMaxEquivalence(t *testing.T) {
 			t.Fatalf("findMinMax(%v) = %v, %v; want %v, %v", b, gotMin, gotMax, wantMin, wantMax)
 		}
 	}
-}
-
-// decodePayloadBC1 builds a deterministic payload covering endpoint orderings,
-// per-channel endpoint sweeps and pseudo-random blocks.
-func decodePayloadBC1(blocks int) []byte {
-	data := make([]byte, blocks*8)
-	state := uint32(0xDEC0DE01)
-	next := func() byte {
-		state = state*1664525 + 1013904223
-
-		return byte(state >> 24)
-	}
-
-	for b := range blocks {
-		off := b * 8
-		switch {
-		case b < 1024: // per-channel endpoint sweeps (r/g pairs), both modes
-			c0 := uint16(b%32) << 11
-			c1 := uint16(b/32) << 11
-
-			if b%2 == 0 {
-				c0 |= uint16(b) & 0x7E0
-				c1 |= uint16(b/2) & 0x7E0
-			}
-
-			data[off] = byte(c0)
-			data[off+1] = byte(c0 >> 8)
-			data[off+2] = byte(c1)
-			data[off+3] = byte(c1 >> 8)
-
-			for i := 4; i < 8; i++ {
-				data[off+i] = next()
-			}
-
-		default: // random endpoints and indices
-			for i := range 8 {
-				data[off+i] = next()
-			}
-		}
-	}
-
-	return data
 }
 
 // TestDecodeRangeBC1Equivalence verifies the AVX2 row kernel against the
@@ -142,63 +58,6 @@ func TestDecodeRangeBC1Equivalence(t *testing.T) {
 			}
 		}
 	}
-}
-
-// checkDecodeRangeASM runs an ASM range decoder against the scalar reference
-// over a 64x64 image built from payload and fails on any byte difference.
-func checkDecodeRangeASM(t *testing.T, name string, payload []byte, blockSize int,
-	asmFn func(data, out []byte, width, height, bx, start, end int) bool,
-	scalarFn func(data []byte) [64]byte,
-) {
-	t.Helper()
-
-	const width, height = 64, 64
-
-	bx := width / 4
-	blocks := bx * (height / 4)
-
-	want := make([]byte, width*height*4)
-
-	for idx := range blocks {
-		block := scalarFn(payload[idx*blockSize : (idx+1)*blockSize])
-		storeBlock(want, width, height, idx%bx, idx/bx, &block)
-	}
-
-	got := make([]byte, width*height*4)
-	if !asmFn(payload, got, width, height, bx, 0, blocks) {
-		t.Skipf("%s: ASM kernel unavailable on this platform", name)
-	}
-
-	for i := range got {
-		if got[i] != want[i] {
-			t.Fatalf("%s: byte %d (block %d): got %d, want %d", name, i, i/64, got[i], want[i])
-		}
-	}
-}
-
-// alphaPayload fills 8-byte alpha blocks: full sweep of (a0, a1) endpoint
-// pairs across calls plus pseudo-random index bits.
-func alphaPayload(blocks, seed int) []byte {
-	data := make([]byte, blocks*8)
-	state := uint32(seed)
-	next := func() byte {
-		state = state*1664525 + 1013904223
-
-		return byte(state >> 24)
-	}
-
-	for b := range blocks {
-		off := b * 8
-		pair := seed*blocks + b
-		data[off] = byte(pair >> 8)
-		data[off+1] = byte(pair)
-
-		for i := 2; i < 8; i++ {
-			data[off+i] = next()
-		}
-	}
-
-	return data
 }
 
 // TestDecodeRangeBC2Equivalence sweeps explicit 4-bit alpha and color blocks
@@ -609,5 +468,146 @@ func BenchmarkFindMinMax(b *testing.B) {
 	})
 }
 
-// benchSinkMin and benchSinkMax retain benchmark results to prevent dead-code elimination.
-var benchSinkMin, benchSinkMax rgba8
+// kernelTestBlocks yields edge-case and pseudo-random blocks for equivalence tests.
+func kernelTestBlocks() [][16]rgba8 {
+	var blocks [][16]rgba8
+
+	var b [16]rgba8
+
+	blocks = append(blocks, b) // all zero
+
+	for i := range b {
+		b[i] = rgba8{255, 255, 255, 255}
+	}
+
+	blocks = append(blocks, b) // all max
+
+	for i := range b {
+		v := uint8(i * 17)
+		b[i] = rgba8{v, 255 - v, v / 2, v | 0x80}
+	}
+
+	blocks = append(blocks, b) // gradient
+
+	for k := range 16 {
+		b = [16]rgba8{}
+		b[k] = rgba8{255, 1, 254, 2}
+		blocks = append(blocks, b) // single-pixel extremes at every position
+	}
+
+	state := uint32(0xC0FFEE01)
+	next := func() uint8 {
+		state = state*1664525 + 1013904223
+
+		return uint8(state >> 24)
+	}
+
+	for range 100_000 {
+		for i := range b {
+			b[i] = rgba8{next(), next(), next(), next()}
+		}
+
+		blocks = append(blocks, b)
+	}
+
+	return blocks
+}
+
+// decodePayloadBC1 builds a deterministic payload covering endpoint orderings,
+// per-channel endpoint sweeps and pseudo-random blocks.
+func decodePayloadBC1(blocks int) []byte {
+	data := make([]byte, blocks*8)
+	state := uint32(0xDEC0DE01)
+	next := func() byte {
+		state = state*1664525 + 1013904223
+
+		return byte(state >> 24)
+	}
+
+	for b := range blocks {
+		off := b * 8
+		switch {
+		case b < 1024: // per-channel endpoint sweeps (r/g pairs), both modes
+			c0 := uint16(b%32) << 11
+			c1 := uint16(b/32) << 11
+
+			if b%2 == 0 {
+				c0 |= uint16(b) & 0x7E0
+				c1 |= uint16(b/2) & 0x7E0
+			}
+
+			data[off] = byte(c0)
+			data[off+1] = byte(c0 >> 8)
+			data[off+2] = byte(c1)
+			data[off+3] = byte(c1 >> 8)
+
+			for i := 4; i < 8; i++ {
+				data[off+i] = next()
+			}
+
+		default: // random endpoints and indices
+			for i := range 8 {
+				data[off+i] = next()
+			}
+		}
+	}
+
+	return data
+}
+
+// checkDecodeRangeASM runs an ASM range decoder against the scalar reference
+// over a 64x64 image built from payload and fails on any byte difference.
+func checkDecodeRangeASM(t *testing.T, name string, payload []byte, blockSize int,
+	asmFn func(data, out []byte, width, height, bx, start, end int) bool,
+	scalarFn func(data []byte) [64]byte,
+) {
+	t.Helper()
+
+	const width, height = 64, 64
+
+	bx := width / 4
+	blocks := bx * (height / 4)
+
+	want := make([]byte, width*height*4)
+
+	for idx := range blocks {
+		block := scalarFn(payload[idx*blockSize : (idx+1)*blockSize])
+		storeBlock(want, width, height, idx%bx, idx/bx, &block)
+	}
+
+	got := make([]byte, width*height*4)
+	if !asmFn(payload, got, width, height, bx, 0, blocks) {
+		t.Skipf("%s: ASM kernel unavailable on this platform", name)
+	}
+
+	for i := range got {
+		if got[i] != want[i] {
+			t.Fatalf("%s: byte %d (block %d): got %d, want %d", name, i, i/64, got[i], want[i])
+		}
+	}
+}
+
+// alphaPayload fills 8-byte alpha blocks: full sweep of (a0, a1) endpoint
+// pairs across calls plus pseudo-random index bits.
+func alphaPayload(blocks, seed int) []byte {
+	data := make([]byte, blocks*8)
+	state := uint32(seed)
+	next := func() byte {
+		state = state*1664525 + 1013904223
+
+		return byte(state >> 24)
+	}
+
+	for b := range blocks {
+		off := b * 8
+		pair := seed*blocks + b
+		data[off] = byte(pair >> 8)
+		data[off+1] = byte(pair)
+
+		for i := 2; i < 8; i++ {
+			data[off+i] = next()
+		}
+	}
+
+	return data
+}

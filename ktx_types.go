@@ -4,11 +4,6 @@
 
 package bcn
 
-// KTX constants and header structures.
-
-// KTXIdentifier is the 12-byte KTX v1 file signature.
-var KTXIdentifier = [12]byte{0xAB, 0x4B, 0x54, 0x58, 0x20, 0x31, 0x31, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A}
-
 const (
 	// KTXEndianness is the canonical little-endian marker.
 	KTXEndianness = 0x04030201
@@ -98,6 +93,11 @@ const (
 	// KTXGLCompressedRGBAS3TCDXT5 is a compatibility alias for KTXGLCompressedRGBAS3TCBC3.
 	KTXGLCompressedRGBAS3TCDXT5 = KTXGLCompressedRGBAS3TCBC3
 )
+
+// KTX constants and header structures.
+
+// KTXIdentifier is the 12-byte KTX v1 file signature.
+var KTXIdentifier = [12]byte{0xAB, 0x4B, 0x54, 0x58, 0x20, 0x31, 0x31, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A}
 
 // KTXHeader represents a KTX v1 header.
 type KTXHeader struct {

@@ -6,86 +6,6 @@ package bcn
 
 import "testing"
 
-// Reference implementations frozen at the pre-optimization state. Optimized
-// helpers (LUT, mul-shift interpolation, SIMD kernels) must stay byte-exact
-// with these over the full input domain.
-
-// refRGBAFrom565 expands RGB565 channels with the test oracle's exact rounding.
-func refRGBAFrom565(v uint16) rgba8 {
-	r := int((v >> 11) & 0x1F)
-	g := int((v >> 5) & 0x3F)
-	b := int(v & 0x1F)
-
-	return rgba8{
-		r: clampU8((r*255 + 15) / 31),
-		g: clampU8((g*255 + 31) / 63),
-		b: clampU8((b*255 + 15) / 31),
-		a: 255,
-	}
-}
-
-// refBC1Palette builds a BC1 palette using the independent test oracle.
-func refBC1Palette(c0, c1 uint16) [4]rgba8 {
-	p0 := refRGBAFrom565(c0)
-	p1 := refRGBAFrom565(c1)
-
-	var palette [4]rgba8
-
-	palette[0] = p0
-	palette[1] = p1
-
-	if c0 > c1 {
-		palette[2] = rgba8{
-			r: clampU8((2*int(p0.r) + int(p1.r) + 1) / 3),
-			g: clampU8((2*int(p0.g) + int(p1.g) + 1) / 3),
-			b: clampU8((2*int(p0.b) + int(p1.b) + 1) / 3),
-			a: 255,
-		}
-		palette[3] = rgba8{
-			r: clampU8((int(p0.r) + 2*int(p1.r) + 1) / 3),
-			g: clampU8((int(p0.g) + 2*int(p1.g) + 1) / 3),
-			b: clampU8((int(p0.b) + 2*int(p1.b) + 1) / 3),
-			a: 255,
-		}
-	} else {
-		palette[2] = rgba8{
-			r: clampU8((int(p0.r) + int(p1.r)) / 2),
-			g: clampU8((int(p0.g) + int(p1.g)) / 2),
-			b: clampU8((int(p0.b) + int(p1.b)) / 2),
-			a: 255,
-		}
-		palette[3] = rgba8{0, 0, 0, 0}
-	}
-
-	return palette
-}
-
-// refBC3AlphaPalette builds the BC3 alpha palette using the independent test oracle.
-func refBC3AlphaPalette(a0, a1 uint8) [8]uint8 {
-	var p [8]uint8
-
-	p[0] = a0
-	p[1] = a1
-
-	if a0 > a1 {
-		p[2] = clampU8((6*int(a0) + 1*int(a1) + 3) / 7)
-		p[3] = clampU8((5*int(a0) + 2*int(a1) + 3) / 7)
-		p[4] = clampU8((4*int(a0) + 3*int(a1) + 3) / 7)
-		p[5] = clampU8((3*int(a0) + 4*int(a1) + 3) / 7)
-		p[6] = clampU8((2*int(a0) + 5*int(a1) + 3) / 7)
-		p[7] = clampU8((1*int(a0) + 6*int(a1) + 3) / 7)
-	} else {
-		p[2] = clampU8((4*int(a0) + 1*int(a1) + 2) / 5)
-		p[3] = clampU8((3*int(a0) + 2*int(a1) + 2) / 5)
-		p[4] = clampU8((2*int(a0) + 3*int(a1) + 2) / 5)
-		p[5] = clampU8((1*int(a0) + 4*int(a1) + 2) / 5)
-		p[6] = 0
-		p[7] = 255
-	}
-
-	return p
-}
-
 // TestRGBAFrom565Exhaustive checks all 65536 packed values.
 func TestRGBAFrom565Exhaustive(t *testing.T) {
 	for v := 0; v <= 0xFFFF; v++ {
@@ -166,4 +86,84 @@ func TestBC3AlphaPaletteExhaustive(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Reference implementations frozen at the pre-optimization state. Optimized
+// helpers (LUT, mul-shift interpolation, SIMD kernels) must stay byte-exact
+// with these over the full input domain.
+
+// refRGBAFrom565 expands RGB565 channels with the test oracle's exact rounding.
+func refRGBAFrom565(v uint16) rgba8 {
+	r := int((v >> 11) & 0x1F)
+	g := int((v >> 5) & 0x3F)
+	b := int(v & 0x1F)
+
+	return rgba8{
+		r: clampU8((r*255 + 15) / 31),
+		g: clampU8((g*255 + 31) / 63),
+		b: clampU8((b*255 + 15) / 31),
+		a: 255,
+	}
+}
+
+// refBC1Palette builds a BC1 palette using the independent test oracle.
+func refBC1Palette(c0, c1 uint16) [4]rgba8 {
+	p0 := refRGBAFrom565(c0)
+	p1 := refRGBAFrom565(c1)
+
+	var palette [4]rgba8
+
+	palette[0] = p0
+	palette[1] = p1
+
+	if c0 > c1 {
+		palette[2] = rgba8{
+			r: clampU8((2*int(p0.r) + int(p1.r) + 1) / 3),
+			g: clampU8((2*int(p0.g) + int(p1.g) + 1) / 3),
+			b: clampU8((2*int(p0.b) + int(p1.b) + 1) / 3),
+			a: 255,
+		}
+		palette[3] = rgba8{
+			r: clampU8((int(p0.r) + 2*int(p1.r) + 1) / 3),
+			g: clampU8((int(p0.g) + 2*int(p1.g) + 1) / 3),
+			b: clampU8((int(p0.b) + 2*int(p1.b) + 1) / 3),
+			a: 255,
+		}
+	} else {
+		palette[2] = rgba8{
+			r: clampU8((int(p0.r) + int(p1.r)) / 2),
+			g: clampU8((int(p0.g) + int(p1.g)) / 2),
+			b: clampU8((int(p0.b) + int(p1.b)) / 2),
+			a: 255,
+		}
+		palette[3] = rgba8{0, 0, 0, 0}
+	}
+
+	return palette
+}
+
+// refBC3AlphaPalette builds the BC3 alpha palette using the independent test oracle.
+func refBC3AlphaPalette(a0, a1 uint8) [8]uint8 {
+	var p [8]uint8
+
+	p[0] = a0
+	p[1] = a1
+
+	if a0 > a1 {
+		p[2] = clampU8((6*int(a0) + 1*int(a1) + 3) / 7)
+		p[3] = clampU8((5*int(a0) + 2*int(a1) + 3) / 7)
+		p[4] = clampU8((4*int(a0) + 3*int(a1) + 3) / 7)
+		p[5] = clampU8((3*int(a0) + 4*int(a1) + 3) / 7)
+		p[6] = clampU8((2*int(a0) + 5*int(a1) + 3) / 7)
+		p[7] = clampU8((1*int(a0) + 6*int(a1) + 3) / 7)
+	} else {
+		p[2] = clampU8((4*int(a0) + 1*int(a1) + 2) / 5)
+		p[3] = clampU8((3*int(a0) + 2*int(a1) + 2) / 5)
+		p[4] = clampU8((2*int(a0) + 3*int(a1) + 2) / 5)
+		p[5] = clampU8((1*int(a0) + 4*int(a1) + 2) / 5)
+		p[6] = 0
+		p[7] = 255
+	}
+
+	return p
 }

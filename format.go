@@ -4,16 +4,6 @@
 
 package bcn
 
-// Format identifies a BCn compression format.
-//
-// The format controls block size and how channels are interpreted:
-// - BC1: RGB (optionally 1-bit alpha via 3-color mode)
-// - BC2: RGBA with explicit 4-bit alpha
-// - BC3: RGBA with interpolated alpha
-// - BC4: single channel (stored in red, replicated on decode)
-// - BC5: two channels (stored in red/green, blue=0 on decode)
-type Format int
-
 const (
 	// FormatUnknown is a sentinel for unsupported/unknown formats.
 	FormatUnknown Format = iota
@@ -87,6 +77,16 @@ const (
 	// FormatDXT5 is a compatibility alias for FormatBC3.
 	FormatDXT5 = FormatBC3
 )
+
+// Format identifies a BCn compression format.
+//
+// The format controls block size and how channels are interpreted:
+// - BC1: RGB (optionally 1-bit alpha via 3-color mode)
+// - BC2: RGBA with explicit 4-bit alpha
+// - BC3: RGBA with interpolated alpha
+// - BC4: single channel (stored in red, replicated on decode)
+// - BC5: two channels (stored in red/green, blue=0 on decode)
+type Format int
 
 // String returns the format's BCn or uncompressed name.
 func (f Format) String() string {

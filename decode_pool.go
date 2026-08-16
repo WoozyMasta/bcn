@@ -6,6 +6,13 @@ package bcn
 
 import "sync"
 
+var (
+	// decodePoolsMu protects decodePools map by worker-count key.
+	decodePoolsMu sync.Mutex
+	// decodePools reuses worker pools across calls with the same worker count.
+	decodePools = map[int]*decodePool{}
+)
+
 // decodeJob carries a contiguous block range for parallel decoding.
 type decodeJob struct {
 	wg     *sync.WaitGroup
@@ -44,13 +51,6 @@ func (p *decodePool) worker() {
 		job.wg.Done()
 	}
 }
-
-var (
-	// decodePoolsMu protects decodePools map by worker-count key.
-	decodePoolsMu sync.Mutex
-	// decodePools reuses worker pools across calls with the same worker count.
-	decodePools = map[int]*decodePool{}
-)
 
 // getDecodePool returns (or creates) a reusable pool for the requested worker count.
 func getDecodePool(workers int) *decodePool {

@@ -15,6 +15,22 @@ package bcn
 // for each 8-bit input channel and P-bit used by mode 7.
 var bc7Store5Table = bc7MakeStore5Table()
 
+// bc7Mode7 is the two-subset driver instantiated for mode 7.
+var bc7Mode7 = bc72Subset{
+	fit: bc7Mode7FitSubset,
+	palette: func(q0 rgba8, pb0 uint8, q1 rgba8, pb1 uint8) [4]rgba8 {
+		return bc7Mode7Palette(bc7ExpandMode7(q0, pb0), bc7ExpandMode7(q1, pb1))
+	},
+	assign: bc7Mode7Assign,
+	pack:   bc7PackMode7,
+}
+
+// bc7Mode7Sums holds the RGBA least-squares normal-equation sums for one subset.
+type bc7Mode7Sums struct {
+	saa, sbb, sab int    // sum(a*a), sum(b*b), sum(a*b)
+	sap, sbp      [4]int // sum(a*ch), sum(b*ch) for ch in R,G,B,A
+}
+
 // bc7MakeStore5Table builds the mode 7 channel quantization table.
 func bc7MakeStore5Table() [2][256]uint8 {
 	var table [2][256]uint8
@@ -162,12 +178,6 @@ func bc7Mode7SubsetMaxDist(block *[16]rgba8, part *[16]uint8, subset uint8) (rgb
 	return block[bi], block[bj]
 }
 
-// bc7Mode7Sums holds the RGBA least-squares normal-equation sums for one subset.
-type bc7Mode7Sums struct {
-	saa, sbb, sab int    // sum(a*a), sum(b*b), sum(a*b)
-	sap, sbp      [4]int // sum(a*ch), sum(b*ch) for ch in R,G,B,A
-}
-
 // bc7Mode7SubsetError sums the nearest-entry RGBA error over a subset.
 func bc7Mode7SubsetError(block *[16]rgba8, part *[16]uint8, subset uint8, pal *[4]rgba8) int {
 	if _, total, ok := bc7Mode7SubsetEvalASM(block, part, subset, pal); ok {
@@ -309,16 +319,6 @@ func bc7Mode7Assign(block [16]rgba8, part [16]uint8, pal [2][4]rgba8) [16]uint8 
 	}
 
 	return idx
-}
-
-// bc7Mode7 is the two-subset driver instantiated for mode 7.
-var bc7Mode7 = bc72Subset{
-	fit: bc7Mode7FitSubset,
-	palette: func(q0 rgba8, pb0 uint8, q1 rgba8, pb1 uint8) [4]rgba8 {
-		return bc7Mode7Palette(bc7ExpandMode7(q0, pb0), bc7ExpandMode7(q1, pb1))
-	},
-	assign: bc7Mode7Assign,
-	pack:   bc7PackMode7,
 }
 
 // encodeBC7Mode7 encodes a block as BC7 mode 7.

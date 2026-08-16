@@ -20,6 +20,32 @@ var bc6hAnchorIndex2Sub = [32]int{
 	2, 8, 2, 2, 8, 8, 2, 2,
 }
 
+// bc6hModes stores the endpoint bit widths and subset layout for each encoder mode.
+var bc6hModes = [14]bc6hModeDesc{
+	{10, [3]int{5, 5, 5}, 2, true},     // mode 0
+	{7, [3]int{6, 6, 6}, 2, true},      // mode 1
+	{11, [3]int{5, 4, 4}, 2, true},     // mode 2
+	{11, [3]int{4, 5, 4}, 2, true},     // mode 3
+	{11, [3]int{4, 4, 5}, 2, true},     // mode 4
+	{9, [3]int{5, 5, 5}, 2, true},      // mode 5
+	{8, [3]int{6, 5, 5}, 2, true},      // mode 6
+	{8, [3]int{5, 6, 5}, 2, true},      // mode 7
+	{8, [3]int{5, 5, 6}, 2, true},      // mode 8
+	{6, [3]int{6, 6, 6}, 2, false},     // mode 9  (non-transformed)
+	{10, [3]int{10, 10, 10}, 1, false}, // mode 10 (non-transformed)
+	{11, [3]int{9, 9, 9}, 1, true},     // mode 11
+	{12, [3]int{8, 8, 8}, 1, true},     // mode 12
+	{16, [3]int{4, 4, 4}, 1, true},     // mode 13
+}
+
+// bc6hModeDesc groups mode metadata used by the encoder.
+type bc6hModeDesc struct {
+	wBits       int
+	deltaBits   [3]int
+	numSubsets  int // 1 or 2
+	transformed bool
+}
+
 // EncodeBC6H encodes a flat []uint16 RGB half-float image into BC6H-compressed data.
 // src must have length width*height*3.
 // signed selects BC6H_SF16 (true) or BC6H_UF16 (false).
@@ -529,32 +555,6 @@ func bc6hLSQ1Sub(pq *[16][3]int, idx *[16]byte) ([3]int, [3]int, bool) {
 	}
 
 	return ep0, ep1, true
-}
-
-// bc6hModeDesc groups mode metadata used by the encoder.
-type bc6hModeDesc struct {
-	wBits       int
-	deltaBits   [3]int
-	numSubsets  int // 1 or 2
-	transformed bool
-}
-
-// bc6hModes stores the endpoint bit widths and subset layout for each encoder mode.
-var bc6hModes = [14]bc6hModeDesc{
-	{10, [3]int{5, 5, 5}, 2, true},     // mode 0
-	{7, [3]int{6, 6, 6}, 2, true},      // mode 1
-	{11, [3]int{5, 4, 4}, 2, true},     // mode 2
-	{11, [3]int{4, 5, 4}, 2, true},     // mode 3
-	{11, [3]int{4, 4, 5}, 2, true},     // mode 4
-	{9, [3]int{5, 5, 5}, 2, true},      // mode 5
-	{8, [3]int{6, 5, 5}, 2, true},      // mode 6
-	{8, [3]int{5, 6, 5}, 2, true},      // mode 7
-	{8, [3]int{5, 5, 6}, 2, true},      // mode 8
-	{6, [3]int{6, 6, 6}, 2, false},     // mode 9  (non-transformed)
-	{10, [3]int{10, 10, 10}, 1, false}, // mode 10 (non-transformed)
-	{11, [3]int{9, 9, 9}, 1, true},     // mode 11
-	{12, [3]int{8, 8, 8}, 1, true},     // mode 12
-	{16, [3]int{4, 4, 4}, 1, true},     // mode 13
 }
 
 // encodeBlockBC6H encodes one BC6H block, returning the best 16 bytes found.

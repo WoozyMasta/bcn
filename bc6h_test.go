@@ -15,6 +15,13 @@ import (
 	"math/rand/v2"
 )
 
+// bc6hTestDDS names the signed BC6H fixture used by container tests.
+const bc6hTestDDS = "ref/bcdec/test_images/lythwood_room_1k_bc6h_signed.dds"
+
+// bc6hSignedDDSDecodedFNV64a is the FNV-1a hash of all decoded RGB half-float values in bc6hTestDDS.
+// It was generated with bcdec_bc6h_half.
+const bc6hSignedDDSDecodedFNV64a uint64 = 0x10bd339007959253
+
 // knownHalves lists float32 values paired with their exact IEEE 754 half-float bit patterns
 // for spot-checking float32ToFloat16 and float16ToFloat32.
 var knownHalves = []struct {
@@ -119,13 +126,6 @@ func TestHalfRoundTrip(t *testing.T) {
 		}
 	}
 }
-
-// bc6hTestDDS names the signed BC6H fixture used by container tests.
-const bc6hTestDDS = "ref/bcdec/test_images/lythwood_room_1k_bc6h_signed.dds"
-
-// bc6hSignedDDSDecodedFNV64a is the FNV-1a hash of all decoded RGB half-float values in bc6hTestDDS.
-// It was generated with bcdec_bc6h_half.
-const bc6hSignedDDSDecodedFNV64a uint64 = 0x10bd339007959253
 
 // TestDecodeBC6HNoPanic ensures decodeBlockBC6H never panics on any 16-byte input,
 // covering all valid and reserved modes for both signed and unsigned.
@@ -274,19 +274,6 @@ func TestDDSBC6HRoundTrip(t *testing.T) {
 	if !bytes.Equal(dds2.Faces[0].Mipmaps[0], dds.Faces[0].Mipmaps[0]) {
 		t.Fatal("mip0 block bytes differ after DDS round-trip")
 	}
-}
-
-// bc6hMSE computes the mean-squared error between two half-float RGB slices
-// in the encoder's sign-aware finishUnquantize error domain.
-func bc6hMSE(a, b []uint16, signed bool) float64 {
-	var sum float64
-
-	for i := range a {
-		da := float64(bc6hHalfErrorValue(a[i], signed) - bc6hHalfErrorValue(b[i], signed))
-		sum += da * da
-	}
-
-	return sum / float64(len(a))
 }
 
 // TestEncodeBC6HNoPanic checks that varied HDR blocks encode without panicking.
@@ -498,6 +485,45 @@ func TestEncodeBC6HFloat32RoundTrip(t *testing.T) {
 	}
 }
 
+// TestEncodeBC6HDeterminism verifies that encoding the same image twice with the same
+// options produces byte-for-byte identical output (no randomness in the encoder path).
+func TestEncodeBC6HDeterminism(t *testing.T) {
+	src := goldenHDRImage()
+
+	for _, signed := range []bool{false, true} {
+		for _, q := range []int{1, 4, 9} {
+			opts := &EncodeOptions{QualityLevel: q, Workers: 1}
+
+			enc1, err := EncodeBC6HWithOptions(src, 64, 64, signed, opts)
+			if err != nil {
+				t.Fatalf("signed=%v q=%d first encode: %v", signed, q, err)
+			}
+
+			enc2, err := EncodeBC6HWithOptions(src, 64, 64, signed, opts)
+			if err != nil {
+				t.Fatalf("signed=%v q=%d second encode: %v", signed, q, err)
+			}
+
+			if !bytes.Equal(enc1, enc2) {
+				t.Errorf("signed=%v q=%d: encode is not deterministic", signed, q)
+			}
+		}
+	}
+}
+
+// bc6hMSE computes the mean-squared error between two half-float RGB slices
+// in the encoder's sign-aware finishUnquantize error domain.
+func bc6hMSE(a, b []uint16, signed bool) float64 {
+	var sum float64
+
+	for i := range a {
+		da := float64(bc6hHalfErrorValue(a[i], signed) - bc6hHalfErrorValue(b[i], signed))
+		sum += da * da
+	}
+
+	return sum / float64(len(a))
+}
+
 // goldenHDRImage returns a deterministic 64x64 RGB half-float image (width*height*3 uint16).
 // The image covers both SDR (exp<=15) and HDR (exp 16-24) values to exercise all encoder paths.
 func goldenHDRImage() []uint16 {
@@ -537,30 +563,4 @@ func bc6hPSNR(a, b []uint16, signed bool) float64 {
 	const peak = float64(0x7FFF)
 
 	return 10 * math.Log10(peak*peak/mse)
-}
-
-// TestEncodeBC6HDeterminism verifies that encoding the same image twice with the same
-// options produces byte-for-byte identical output (no randomness in the encoder path).
-func TestEncodeBC6HDeterminism(t *testing.T) {
-	src := goldenHDRImage()
-
-	for _, signed := range []bool{false, true} {
-		for _, q := range []int{1, 4, 9} {
-			opts := &EncodeOptions{QualityLevel: q, Workers: 1}
-
-			enc1, err := EncodeBC6HWithOptions(src, 64, 64, signed, opts)
-			if err != nil {
-				t.Fatalf("signed=%v q=%d first encode: %v", signed, q, err)
-			}
-
-			enc2, err := EncodeBC6HWithOptions(src, 64, 64, signed, opts)
-			if err != nil {
-				t.Fatalf("signed=%v q=%d second encode: %v", signed, q, err)
-			}
-
-			if !bytes.Equal(enc1, enc2) {
-				t.Errorf("signed=%v q=%d: encode is not deterministic", signed, q)
-			}
-		}
-	}
 }

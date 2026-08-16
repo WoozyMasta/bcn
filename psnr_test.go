@@ -11,6 +11,9 @@ import (
 	"testing"
 )
 
+// psnrToleranceDB is the allowed PSNR difference for quality regression checks.
+const psnrToleranceDB = 0.05
+
 // psnrFloorsDB freezes RGB PSNR (dB) of encode->decode round trips
 // measured on the float64 metric baseline (master).
 // The fixed-point metric and any later optimization must not drop quality
@@ -44,65 +47,6 @@ var psnrFloorsDB = map[string]float64{
 	"BC6HS/SF16/q1":      42.9792,
 	"BC6HS/SF16/q6":      56.3256,
 	"BC6HS/SF16/q8":      56.7639,
-}
-
-// psnrToleranceDB is the allowed PSNR difference for quality regression checks.
-const psnrToleranceDB = 0.05
-
-// psnrCases returns the encoder quality scenarios tracked for PSNR.
-func psnrCases() []struct {
-	format   Format
-	scenario string
-	quality  int
-} {
-	var cases []struct {
-		format   Format
-		scenario string
-		quality  int
-	}
-
-	add := func(format Format, scenario string) {
-		for _, q := range []int{QualityLevelFast, QualityLevelBalanced, QualityLevelBest} {
-			cases = append(cases, struct {
-				format   Format
-				scenario string
-				quality  int
-			}{format, scenario, q})
-		}
-	}
-
-	add(FormatBC1, "opaque")
-	add(FormatBC1, "translucent")
-	add(FormatBC2, "translucent")
-	add(FormatBC3, "translucent")
-	add(FormatBC3, "nohq")
-	add(FormatBC7, "opaque")
-	add(FormatBC7, "translucent")
-	add(FormatBC6HU, "UF16")
-	add(FormatBC6HS, "SF16")
-
-	return cases
-}
-
-// rgbPSNR computes PSNR over RGB bytes (alpha excluded) of two RGBA buffers.
-func rgbPSNR(a, b []byte) float64 {
-	var sse, n int64
-
-	for i := 0; i < len(a); i += 4 {
-		for c := range 3 {
-			d := int64(a[i+c]) - int64(b[i+c])
-			sse += d * d
-			n++
-		}
-	}
-
-	if sse == 0 {
-		return math.Inf(1)
-	}
-
-	mse := float64(sse) / float64(n)
-
-	return 10 * math.Log10(255*255/mse)
 }
 
 // TestEncodePSNR guards encode quality against the recorded floors.
@@ -171,4 +115,60 @@ func TestEncodePSNR(t *testing.T) {
 	if printMode {
 		t.Skip("printed PSNR values")
 	}
+}
+
+// psnrCases returns the encoder quality scenarios tracked for PSNR.
+func psnrCases() []struct {
+	format   Format
+	scenario string
+	quality  int
+} {
+	var cases []struct {
+		format   Format
+		scenario string
+		quality  int
+	}
+
+	add := func(format Format, scenario string) {
+		for _, q := range []int{QualityLevelFast, QualityLevelBalanced, QualityLevelBest} {
+			cases = append(cases, struct {
+				format   Format
+				scenario string
+				quality  int
+			}{format, scenario, q})
+		}
+	}
+
+	add(FormatBC1, "opaque")
+	add(FormatBC1, "translucent")
+	add(FormatBC2, "translucent")
+	add(FormatBC3, "translucent")
+	add(FormatBC3, "nohq")
+	add(FormatBC7, "opaque")
+	add(FormatBC7, "translucent")
+	add(FormatBC6HU, "UF16")
+	add(FormatBC6HS, "SF16")
+
+	return cases
+}
+
+// rgbPSNR computes PSNR over RGB bytes (alpha excluded) of two RGBA buffers.
+func rgbPSNR(a, b []byte) float64 {
+	var sse, n int64
+
+	for i := 0; i < len(a); i += 4 {
+		for c := range 3 {
+			d := int64(a[i+c]) - int64(b[i+c])
+			sse += d * d
+			n++
+		}
+	}
+
+	if sse == 0 {
+		return math.Inf(1)
+	}
+
+	mse := float64(sse) / float64(n)
+
+	return 10 * math.Log10(255*255/mse)
 }

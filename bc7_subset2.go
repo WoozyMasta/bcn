@@ -4,6 +4,21 @@
 
 package bcn
 
+// bc72Subset captures one two-subset mode's operations.
+// fit returns a subset's two endpoints and their P-bits;
+// palette expands an endpoint pair into the 4-entry interpolation table;
+// assign picks the nearest index per texel; pack serializes the block.
+// The block, palette, and packing fields take their arrays by value
+// so that the driver's locals never have their address passed to a func value
+// (which would force them to the heap);
+// the copies are cheap and keep the hot path allocation-free.
+type bc72Subset struct {
+	fit     func(block [16]rgba8, part [16]uint8, subset uint8) (rgba8, rgba8, uint8, uint8)
+	palette func(q0 rgba8, pb0 uint8, q1 rgba8, pb1 uint8) [4]rgba8
+	assign  func(block [16]rgba8, part [16]uint8, pal [2][4]rgba8) [16]uint8
+	pack    func(q [4]rgba8, pbit [4]uint8, idx [16]uint8, p int) [16]byte
+}
+
 // Shared machinery for the two-subset BC7 partition modes:
 // the RGB subset least-squares fit (used by modes 1 and 3)
 // and the per-endpoint-P-bit partition driver (used by modes 3 and 7).
@@ -69,21 +84,6 @@ func bc7SubsetLSQ(block *[16]rgba8, part *[16]uint8, subset uint8, pal []rgba8, 
 	}
 
 	return e0, e1, true
-}
-
-// bc72Subset captures one two-subset mode's operations.
-// fit returns a subset's two endpoints and their P-bits;
-// palette expands an endpoint pair into the 4-entry interpolation table;
-// assign picks the nearest index per texel; pack serializes the block.
-// The block, palette, and packing fields take their arrays by value
-// so that the driver's locals never have their address passed to a func value
-// (which would force them to the heap);
-// the copies are cheap and keep the hot path allocation-free.
-type bc72Subset struct {
-	fit     func(block [16]rgba8, part [16]uint8, subset uint8) (rgba8, rgba8, uint8, uint8)
-	palette func(q0 rgba8, pb0 uint8, q1 rgba8, pb1 uint8) [4]rgba8
-	assign  func(block [16]rgba8, part [16]uint8, pal [2][4]rgba8) [16]uint8
-	pack    func(q [4]rgba8, pbit [4]uint8, idx [16]uint8, p int) [16]byte
 }
 
 // encode tries the top maxPartitions ranked two-subset partitions

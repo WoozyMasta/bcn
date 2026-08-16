@@ -10,23 +10,6 @@ import (
 	"testing"
 )
 
-// roundTripPSNR encodes and decodes one buffer and returns its RGB PSNR.
-func roundTripPSNR(t *testing.T, rgba []byte, w, h int, format Format) float64 {
-	t.Helper()
-
-	enc, err := encodeBlocksWithOptions(rgba, w, h, format, &EncodeOptions{Workers: 1})
-	if err != nil {
-		t.Fatalf("%s encode: %v", format, err)
-	}
-
-	dec, err := decodeBlocksWithOptions(enc, w, h, format, &DecodeOptions{Workers: 1})
-	if err != nil {
-		t.Fatalf("%s decode: %v", format, err)
-	}
-
-	return rgbPSNR(rgba, dec)
-}
-
 // TestBC7EncodeQuality verifies mode 6 reaches high fidelity
 // on a smooth block (where a single subset is sufficient).
 func TestBC7EncodeQuality(t *testing.T) {
@@ -42,20 +25,6 @@ func TestBC7EncodeQuality(t *testing.T) {
 	if p := roundTripPSNR(t, rgba[:], 4, 4, FormatBC7); p < 45 {
 		t.Errorf("smooth block PSNR %.2f dB too low", p)
 	}
-}
-
-// bc7DecodeSSE decodes a packed block and returns its RGBA error against the source,
-// used to confirm an encoder's reported error matches the decoder.
-func bc7DecodeSSE(block [16]rgba8, enc [16]byte) int {
-	dec := decodeBlockBC7(enc[:])
-	total := 0
-
-	for i := range 16 {
-		o := i * 4
-		total += bc7SSE(block[i], rgba8{dec[o], dec[o+1], dec[o+2], dec[o+3]})
-	}
-
-	return total
 }
 
 // TestBC7EncoderSelfConsistent checks that each mode encoder's
@@ -139,31 +108,6 @@ func TestBC7Mode6IndicesASMMatchesScalar(t *testing.T) {
 	}
 }
 
-// bc7Mode6IndicesScalarForTest mirrors the scalar mode 6 assignment loop
-// so the assembly wrapper can be tested without calling the accelerated path.
-func bc7Mode6IndicesScalarForTest(block [16]rgba8, pal *[16]rgba8) ([16]uint8, int) {
-	var idx [16]uint8
-
-	total := 0
-
-	for i, px := range block {
-		best := 0
-		bestErr := bc7SSE(px, pal[0])
-
-		for k := 1; k < 16; k++ {
-			if e := bc7SSE(px, pal[k]); e < bestErr {
-				bestErr = e
-				best = k
-			}
-		}
-
-		idx[i] = uint8(best) // #nosec G115 // best is in [0,15].
-		total += bestErr
-	}
-
-	return idx, total
-}
-
 // TestBC7Color4LSQASMMatchesScalar verifies
 // the shared 4-entry RGB LSQ wrapper used by BC7 mode 5 color fitting.
 func TestBC7Color4LSQASMMatchesScalar(t *testing.T) {
@@ -183,29 +127,6 @@ func TestBC7Color4LSQASMMatchesScalar(t *testing.T) {
 	if got != want {
 		t.Fatalf("LSQ sums: got %+v want %+v", got, want)
 	}
-}
-
-// bc7Color4LSQScalarSumsForTest mirrors BC7 mode 5 color LSQ accumulation
-// so the assembly wrapper can be checked independently from the production path.
-func bc7Color4LSQScalarSumsForTest(block *[16]rgba8, pal *[4]rgba8) lsqColorSums {
-	var sums lsqColorSums
-
-	for i := range 16 {
-		idx, _ := bc7Color5Nearest(block[i], pal)
-		b := int(bc7Weight2[idx])
-		a := 64 - b
-		sums.saa += a * a
-		sums.sbb += b * b
-		sums.sab += a * b
-		sums.sapR += a * int(block[i].r)
-		sums.sapG += a * int(block[i].g)
-		sums.sapB += a * int(block[i].b)
-		sums.sbpR += b * int(block[i].r)
-		sums.sbpG += b * int(block[i].g)
-		sums.sbpB += b * int(block[i].b)
-	}
-
-	return sums
 }
 
 // TestBC7SubsetEvalASMMatchesScalar verifies the shared partition-mode kernel:
@@ -250,54 +171,6 @@ func TestBC7SubsetEvalASMMatchesScalar(t *testing.T) {
 	}
 }
 
-// bc7SubsetEvalScalarForTest mirrors the partition-mode kernel:
-// masked nearest-of-N RGB search with least-squares accumulation and error sum.
-func bc7SubsetEvalScalarForTest(
-	block *[16]rgba8,
-	part *[16]uint8,
-	subset uint8,
-	pal []rgba8,
-	weights []int32,
-) (lsqColorSums, int) {
-	var s lsqColorSums
-
-	total := 0
-
-	for i := range 16 {
-		if part[i]&0x03 != subset {
-			continue
-		}
-
-		idx := 0
-		bestErr := bc7RGBErr(block[i], pal[0])
-
-		for k := 1; k < len(pal); k++ {
-			if e := bc7RGBErr(block[i], pal[k]); e < bestErr {
-				bestErr, idx = e, k
-			}
-		}
-
-		b := 0
-		if idx < len(weights) {
-			b = int(weights[idx])
-		}
-
-		a := 64 - b
-		s.saa += a * a
-		s.sbb += b * b
-		s.sab += a * b
-		s.sapR += a * int(block[i].r)
-		s.sapG += a * int(block[i].g)
-		s.sapB += a * int(block[i].b)
-		s.sbpR += b * int(block[i].r)
-		s.sbpG += b * int(block[i].g)
-		s.sbpB += b * int(block[i].b)
-		total += bestErr
-	}
-
-	return s, total
-}
-
 // TestBC7Mode7SubsetEvalASMMatchesScalar verifies the RGBA partition-mode kernel
 // reproduces the scalar mode 7 least-squares sums and total error per subset.
 func TestBC7Mode7SubsetEvalASMMatchesScalar(t *testing.T) {
@@ -323,50 +196,6 @@ func TestBC7Mode7SubsetEvalASMMatchesScalar(t *testing.T) {
 			}
 		}
 	}
-}
-
-// bc7Mode7SubsetEvalScalarForTest mirrors the mode 7 kernel:
-// masked nearest-of-4 RGBA search with full RGBA least-squares accumulation and error sum.
-func bc7Mode7SubsetEvalScalarForTest(
-	block *[16]rgba8,
-	part *[16]uint8,
-	subset uint8,
-	pal *[4]rgba8,
-) (bc7Mode7Sums, int) {
-	var s bc7Mode7Sums
-
-	total := 0
-
-	for i := range 16 {
-		if part[i]&0x03 != subset {
-			continue
-		}
-
-		idx := 0
-		bestErr := bc7SSE(block[i], pal[0])
-
-		for k := 1; k < 4; k++ {
-			if e := bc7SSE(block[i], pal[k]); e < bestErr {
-				bestErr, idx = e, k
-			}
-		}
-
-		b := int(bc7Weight2[idx])
-		a := 64 - b
-		s.saa += a * a
-		s.sbb += b * b
-		s.sab += a * b
-		ch := [4]int{int(block[i].r), int(block[i].g), int(block[i].b), int(block[i].a)}
-
-		for c := range 4 {
-			s.sap[c] += a * ch[c]
-			s.sbp[c] += b * ch[c]
-		}
-
-		total += bestErr
-	}
-
-	return s, total
 }
 
 // TestBC7Rank2SubsetNMatchesFullPrefix verifies that bounded two-subset ranking
@@ -515,4 +344,175 @@ func TestBC7DDSWriteReadRoundTrip(t *testing.T) {
 	if !bytes.Equal(got.Faces[0].Mipmaps[0], dds.Faces[0].Mipmaps[0]) {
 		t.Fatalf("payload mismatch after DDS round trip")
 	}
+}
+
+// roundTripPSNR encodes and decodes one buffer and returns its RGB PSNR.
+func roundTripPSNR(t *testing.T, rgba []byte, w, h int, format Format) float64 {
+	t.Helper()
+
+	enc, err := encodeBlocksWithOptions(rgba, w, h, format, &EncodeOptions{Workers: 1})
+	if err != nil {
+		t.Fatalf("%s encode: %v", format, err)
+	}
+
+	dec, err := decodeBlocksWithOptions(enc, w, h, format, &DecodeOptions{Workers: 1})
+	if err != nil {
+		t.Fatalf("%s decode: %v", format, err)
+	}
+
+	return rgbPSNR(rgba, dec)
+}
+
+// bc7DecodeSSE decodes a packed block and returns its RGBA error against the source,
+// used to confirm an encoder's reported error matches the decoder.
+func bc7DecodeSSE(block [16]rgba8, enc [16]byte) int {
+	dec := decodeBlockBC7(enc[:])
+	total := 0
+
+	for i := range 16 {
+		o := i * 4
+		total += bc7SSE(block[i], rgba8{dec[o], dec[o+1], dec[o+2], dec[o+3]})
+	}
+
+	return total
+}
+
+// bc7Mode6IndicesScalarForTest mirrors the scalar mode 6 assignment loop
+// so the assembly wrapper can be tested without calling the accelerated path.
+func bc7Mode6IndicesScalarForTest(block [16]rgba8, pal *[16]rgba8) ([16]uint8, int) {
+	var idx [16]uint8
+
+	total := 0
+
+	for i, px := range block {
+		best := 0
+		bestErr := bc7SSE(px, pal[0])
+
+		for k := 1; k < 16; k++ {
+			if e := bc7SSE(px, pal[k]); e < bestErr {
+				bestErr = e
+				best = k
+			}
+		}
+
+		idx[i] = uint8(best) // #nosec G115 // best is in [0,15].
+		total += bestErr
+	}
+
+	return idx, total
+}
+
+// bc7Color4LSQScalarSumsForTest mirrors BC7 mode 5 color LSQ accumulation
+// so the assembly wrapper can be checked independently from the production path.
+func bc7Color4LSQScalarSumsForTest(block *[16]rgba8, pal *[4]rgba8) lsqColorSums {
+	var sums lsqColorSums
+
+	for i := range 16 {
+		idx, _ := bc7Color5Nearest(block[i], pal)
+		b := int(bc7Weight2[idx])
+		a := 64 - b
+		sums.saa += a * a
+		sums.sbb += b * b
+		sums.sab += a * b
+		sums.sapR += a * int(block[i].r)
+		sums.sapG += a * int(block[i].g)
+		sums.sapB += a * int(block[i].b)
+		sums.sbpR += b * int(block[i].r)
+		sums.sbpG += b * int(block[i].g)
+		sums.sbpB += b * int(block[i].b)
+	}
+
+	return sums
+}
+
+// bc7SubsetEvalScalarForTest mirrors the partition-mode kernel:
+// masked nearest-of-N RGB search with least-squares accumulation and error sum.
+func bc7SubsetEvalScalarForTest(
+	block *[16]rgba8,
+	part *[16]uint8,
+	subset uint8,
+	pal []rgba8,
+	weights []int32,
+) (lsqColorSums, int) {
+	var s lsqColorSums
+
+	total := 0
+
+	for i := range 16 {
+		if part[i]&0x03 != subset {
+			continue
+		}
+
+		idx := 0
+		bestErr := bc7RGBErr(block[i], pal[0])
+
+		for k := 1; k < len(pal); k++ {
+			if e := bc7RGBErr(block[i], pal[k]); e < bestErr {
+				bestErr, idx = e, k
+			}
+		}
+
+		b := 0
+		if idx < len(weights) {
+			b = int(weights[idx])
+		}
+
+		a := 64 - b
+		s.saa += a * a
+		s.sbb += b * b
+		s.sab += a * b
+		s.sapR += a * int(block[i].r)
+		s.sapG += a * int(block[i].g)
+		s.sapB += a * int(block[i].b)
+		s.sbpR += b * int(block[i].r)
+		s.sbpG += b * int(block[i].g)
+		s.sbpB += b * int(block[i].b)
+		total += bestErr
+	}
+
+	return s, total
+}
+
+// bc7Mode7SubsetEvalScalarForTest mirrors the mode 7 kernel:
+// masked nearest-of-4 RGBA search with full RGBA least-squares accumulation and error sum.
+func bc7Mode7SubsetEvalScalarForTest(
+	block *[16]rgba8,
+	part *[16]uint8,
+	subset uint8,
+	pal *[4]rgba8,
+) (bc7Mode7Sums, int) {
+	var s bc7Mode7Sums
+
+	total := 0
+
+	for i := range 16 {
+		if part[i]&0x03 != subset {
+			continue
+		}
+
+		idx := 0
+		bestErr := bc7SSE(block[i], pal[0])
+
+		for k := 1; k < 4; k++ {
+			if e := bc7SSE(block[i], pal[k]); e < bestErr {
+				bestErr, idx = e, k
+			}
+		}
+
+		b := int(bc7Weight2[idx])
+		a := 64 - b
+		s.saa += a * a
+		s.sbb += b * b
+		s.sab += a * b
+		ch := [4]int{int(block[i].r), int(block[i].g), int(block[i].b), int(block[i].a)}
+
+		for c := range 4 {
+			s.sap[c] += a * ch[c]
+			s.sbp[c] += b * ch[c]
+		}
+
+		total += bestErr
+	}
+
+	return s, total
 }

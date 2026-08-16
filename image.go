@@ -52,28 +52,6 @@ func EncodeImageInto(dst []byte, img image.Image, format Format, opts *EncodeOpt
 	return dst, width, height, nil
 }
 
-// imageToTightRGBA returns the image pixels as a tight width*height*4 NRGBA buffer.
-// An already-tight, origin-anchored *image.NRGBA is read in place (no copy);
-// otherwise a fresh buffer is allocated and filled row by row.
-func imageToTightRGBA(img image.Image) (rgba []byte, width, height int) {
-	nrgba := toNRGBA(img)
-	b := nrgba.Bounds()
-	width = b.Dx()
-	height = b.Dy()
-
-	if nrgba.Rect.Min.X == 0 && nrgba.Rect.Min.Y == 0 && nrgba.Stride == width*4 && len(nrgba.Pix) >= width*height*4 {
-		return nrgba.Pix[: width*height*4 : width*height*4], width, height
-	}
-
-	rgba = make([]byte, width*height*4)
-	for y := range height {
-		src := nrgba.Pix[nrgba.PixOffset(b.Min.X, b.Min.Y+y):]
-		copy(rgba[y*width*4:(y+1)*width*4], src[:width*4])
-	}
-
-	return rgba, width, height
-}
-
 // DecodeImage decodes BCn blocks into a new image.NRGBA.
 func DecodeImage(data []byte, width, height int, format Format) (*image.NRGBA, error) {
 	return DecodeImageWithOptions(data, width, height, format, nil)
@@ -153,4 +131,26 @@ func SolidImage(width, height int, c color.NRGBA) *image.NRGBA {
 	}
 
 	return img
+}
+
+// imageToTightRGBA returns the image pixels as a tight width*height*4 NRGBA buffer.
+// An already-tight, origin-anchored *image.NRGBA is read in place (no copy);
+// otherwise a fresh buffer is allocated and filled row by row.
+func imageToTightRGBA(img image.Image) (rgba []byte, width, height int) {
+	nrgba := toNRGBA(img)
+	b := nrgba.Bounds()
+	width = b.Dx()
+	height = b.Dy()
+
+	if nrgba.Rect.Min.X == 0 && nrgba.Rect.Min.Y == 0 && nrgba.Stride == width*4 && len(nrgba.Pix) >= width*height*4 {
+		return nrgba.Pix[: width*height*4 : width*height*4], width, height
+	}
+
+	rgba = make([]byte, width*height*4)
+	for y := range height {
+		src := nrgba.Pix[nrgba.PixOffset(b.Min.X, b.Min.Y+y):]
+		copy(rgba[y*width*4:(y+1)*width*4], src[:width*4])
+	}
+
+	return rgba, width, height
 }

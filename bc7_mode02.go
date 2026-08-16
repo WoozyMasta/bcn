@@ -6,28 +6,6 @@ package bcn
 
 import "sort"
 
-// BC7 three-subset opaque RGB modes 0 and 2.
-// They split a block into three color regions (the partition tables in bc7PartitionSets[1]),
-// which neither a single subset nor a two-subset partition can fit.
-// The two modes share this framework and differ only in precision and budget:
-//
-//	mode 0: 4-bit endpoints + per-endpoint P-bit, 3-bit indices, 16 partitions
-//	mode 2: 5-bit endpoints (no P-bit),           2-bit indices, 64 partitions
-//
-// Both reach 5-bit endpoint precision, so a single expand/quantize pair serves.
-
-// bc73Mode holds the per-mode parameters of a three-subset opaque encoder.
-type bc73Mode struct {
-	weights   []int32
-	modeVal   int
-	partBits  int
-	numParts  int
-	colorBits int
-	indexBits int
-	nLevels   int
-	hasPBit   bool
-}
-
 var (
 	// bc7Mode0Params describes endpoint and index widths for BC7 mode 0.
 	bc7Mode0Params = bc73Mode{
@@ -50,6 +28,28 @@ var (
 	// result for each 8-bit input.
 	bc7Mode2StoreTable = bc7MakeMode2StoreTable()
 )
+
+// BC7 three-subset opaque RGB modes 0 and 2.
+// They split a block into three color regions (the partition tables in bc7PartitionSets[1]),
+// which neither a single subset nor a two-subset partition can fit.
+// The two modes share this framework and differ only in precision and budget:
+//
+//	mode 0: 4-bit endpoints + per-endpoint P-bit, 3-bit indices, 16 partitions
+//	mode 2: 5-bit endpoints (no P-bit),           2-bit indices, 64 partitions
+//
+// Both reach 5-bit endpoint precision, so a single expand/quantize pair serves.
+
+// bc73Mode holds the per-mode parameters of a three-subset opaque encoder.
+type bc73Mode struct {
+	weights   []int32
+	modeVal   int
+	partBits  int
+	numParts  int
+	colorBits int
+	indexBits int
+	nLevels   int
+	hasPBit   bool
+}
 
 // bc7MakeMode0StoreTable builds the mode 0 channel quantization table.
 func bc7MakeMode0StoreTable() [2][256]uint8 {

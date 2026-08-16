@@ -20,13 +20,6 @@ const (
 	qualityLevelMax = 10
 )
 
-// RGBWeights are used when choosing BC1 palette indices (and in refinement).
-// R, G, B are relative weights; they are normalized when used.
-// Used to preserve channels that matter (e.g. blue in normal maps).
-type RGBWeights struct {
-	R, G, B float64
-}
-
 // Presets for RGBWeights when encoding BC1/BC3 RGB block.
 var (
 	// DefaultRGBWeights is luminance-oriented (green dominant). Use for typical photos/UI.
@@ -35,38 +28,24 @@ var (
 	BalancedRGBWeights = RGBWeights{R: 1.0 / 3.0, G: 1.0 / 3.0, B: 1.0 / 3.0}
 )
 
-// rgbWeightsFP holds fixed-point channel weights normalized to sum ~1024.
-// The error metric is scale-invariant, so normalization keeps per-pixel
-// weighted SSE below 255^2*1026 (fits int32) without changing any decision.
-type rgbWeightsFP struct {
-	r, g, b int32
-}
-
 // Fixed-point forms of the weight presets.
 var (
 	defaultWeightsFP  = fixedRGBWeights(DefaultRGBWeights.R, DefaultRGBWeights.G, DefaultRGBWeights.B)
 	balancedWeightsFP = fixedRGBWeights(BalancedRGBWeights.R, BalancedRGBWeights.G, BalancedRGBWeights.B)
 )
 
-// fixedRGBWeights converts relative float weights to the fixed-point scale.
-// Negative weights are treated as zero; an all-zero set stays all-zero.
-func fixedRGBWeights(rw, gw, bw float64) rgbWeightsFP {
-	rw = math.Max(rw, 0)
-	gw = math.Max(gw, 0)
-	bw = math.Max(bw, 0)
+// RGBWeights are used when choosing BC1 palette indices (and in refinement).
+// R, G, B are relative weights; they are normalized when used.
+// Used to preserve channels that matter (e.g. blue in normal maps).
+type RGBWeights struct {
+	R, G, B float64
+}
 
-	sum := rw + gw + bw
-	if sum <= 0 {
-		return rgbWeightsFP{}
-	}
-
-	s := 1024.0 / sum
-
-	return rgbWeightsFP{
-		r: int32(math.Round(rw * s)),
-		g: int32(math.Round(gw * s)),
-		b: int32(math.Round(bw * s)),
-	}
+// rgbWeightsFP holds fixed-point channel weights normalized to sum ~1024.
+// The error metric is scale-invariant, so normalization keeps per-pixel
+// weighted SSE below 255^2*1026 (fits int32) without changing any decision.
+type rgbWeightsFP struct {
+	r, g, b int32
 }
 
 // EncodeOptions configures block encoding and mipmap generation.
@@ -118,6 +97,37 @@ type RefinementOptions struct {
 	LSQIters *int
 }
 
+// qualitySettings stores resolved low-level encoder tuning knobs.
+type qualitySettings struct {
+	colorTries    int
+	colorStep     int
+	alphaTries    int
+	lsqIters      int
+	bc7Partitions int
+	usePCA        bool
+}
+
+// fixedRGBWeights converts relative float weights to the fixed-point scale.
+// Negative weights are treated as zero; an all-zero set stays all-zero.
+func fixedRGBWeights(rw, gw, bw float64) rgbWeightsFP {
+	rw = math.Max(rw, 0)
+	gw = math.Max(gw, 0)
+	bw = math.Max(bw, 0)
+
+	sum := rw + gw + bw
+	if sum <= 0 {
+		return rgbWeightsFP{}
+	}
+
+	s := 1024.0 / sum
+
+	return rgbWeightsFP{
+		r: int32(math.Round(rw * s)),
+		g: int32(math.Round(gw * s)),
+		b: int32(math.Round(bw * s)),
+	}
+}
+
 // normalizeEncodeOptions applies defaults, bounds and cached derived settings.
 func normalizeEncodeOptions(opts *EncodeOptions) EncodeOptions {
 	if opts == nil {
@@ -160,16 +170,6 @@ func normalizeEncodeOptions(opts *EncodeOptions) EncodeOptions {
 	out.qualitySettings = &qs
 
 	return out
-}
-
-// qualitySettings stores resolved low-level encoder tuning knobs.
-type qualitySettings struct {
-	colorTries    int
-	colorStep     int
-	alphaTries    int
-	lsqIters      int
-	bc7Partitions int
-	usePCA        bool
 }
 
 // qualitySettingsForOpts returns cached settings when available, otherwise resolves them.

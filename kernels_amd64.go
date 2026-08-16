@@ -12,6 +12,15 @@ import (
 	"github.com/woozymasta/bcn/internal/simd"
 )
 
+// pack3Penalty keeps palette entry 3 from winning the argmin in alpha mode.
+// It exceeds the maximum per-pixel weighted SSE (255^2*1024*3 < 2^28) while
+// leaving headroom against int32 overflow when added to a real error.
+const pack3Penalty = int32(1) << 30
+
+// decodeRowKernel is an assembly routine decoding n consecutive interior
+// blocks into 4 destination rows spaced stride bytes apart.
+type decodeRowKernel func(dst *byte, src *byte, n int, stride int)
+
 // findMinMax returns per-channel min and max colors inside a 4x4 block.
 func findMinMax(block [16]rgba8) (rgba8, rgba8) {
 	if simd.Enabled {
@@ -29,11 +38,6 @@ func rgba8FromPacked(v uint32) rgba8 {
 	// #nosec G115 // intentional byte extraction.
 	return rgba8{r: uint8(v), g: uint8(v >> 8), b: uint8(v >> 16), a: uint8(v >> 24)}
 }
-
-// pack3Penalty keeps palette entry 3 from winning the argmin in alpha mode.
-// It exceeds the maximum per-pixel weighted SSE (255^2*1024*3 < 2^28) while
-// leaving headroom against int32 overflow when added to a real error.
-const pack3Penalty = int32(1) << 30
 
 // packBC1IndicesASM assigns palette indices with the AVX2 kernel.
 // Returns ok=false when AVX2 is unavailable and the caller must fall back.
@@ -325,10 +329,6 @@ func lsqAlphaAccumulateASM(samples *[16]uint8, a0, a1 uint8) (lsqAlphaSums, bool
 		sbp: int(out[4]),
 	}, true
 }
-
-// decodeRowKernel is an assembly routine decoding n consecutive interior
-// blocks into 4 destination rows spaced stride bytes apart.
-type decodeRowKernel func(dst *byte, src *byte, n int, stride int)
 
 // decodeRangeRows feeds contiguous same-row block runs of [start, end) into
 // an assembly row kernel. blockSize is the compressed block size in bytes.

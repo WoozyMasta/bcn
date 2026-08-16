@@ -4,6 +4,16 @@
 
 package bcn
 
+// bc7Mode3 is the two-subset driver instantiated for mode 3.
+var bc7Mode3 = bc72Subset{
+	fit: bc7Mode3FitSubset,
+	palette: func(q0 rgba8, pb0 uint8, q1 rgba8, pb1 uint8) [4]rgba8 {
+		return bc7Mode3Palette(bc7ExpandMode3(q0, pb0), bc7ExpandMode3(q1, pb1))
+	},
+	assign: bc7Mode3Assign,
+	pack:   bc7PackMode3,
+}
+
 // BC7 mode 3: two subsets, opaque RGB, 7-bit endpoints plus a per-endpoint P-bit
 // (8-bit precision, lossless endpoints) and 2-bit indices over the 64 two-subset partitions.
 // It complements mode 1 (6-bit endpoints, 3-bit indices)
@@ -139,16 +149,6 @@ func bc7Mode3Assign(block [16]rgba8, part [16]uint8, pal [2][4]rgba8) [16]uint8 
 	}
 
 	return idx
-}
-
-// bc7Mode3 is the two-subset driver instantiated for mode 3.
-var bc7Mode3 = bc72Subset{
-	fit: bc7Mode3FitSubset,
-	palette: func(q0 rgba8, pb0 uint8, q1 rgba8, pb1 uint8) [4]rgba8 {
-		return bc7Mode3Palette(bc7ExpandMode3(q0, pb0), bc7ExpandMode3(q1, pb1))
-	},
-	assign: bc7Mode3Assign,
-	pack:   bc7PackMode3,
 }
 
 // encodeBC7Mode3WithOrder encodes mode 3 using a pre-ranked partition order.

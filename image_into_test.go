@@ -11,23 +11,6 @@ import (
 	"testing"
 )
 
-// intoGradient builds a small deterministic NRGBA test image.
-func intoGradient(w, h int) *image.NRGBA {
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for y := range h {
-		for x := range w {
-			img.SetNRGBA(x, y, color.NRGBA{
-				R: uint8(x * 7),
-				G: uint8(y * 5),
-				B: uint8((x + y) * 3),
-				A: uint8(x ^ y),
-			})
-		}
-	}
-
-	return img
-}
-
 // TestEncodeImageIntoMatches checks that caller-buffer encoding matches allocation APIs.
 func TestEncodeImageIntoMatches(t *testing.T) {
 	// 18x14 is not a multiple of 4, exercising edge-block replication.
@@ -194,4 +177,21 @@ func TestGenerateMipmapsIntoReuses(t *testing.T) {
 			t.Fatalf("reused level %d pixels differ", i)
 		}
 	}
+}
+
+// intoGradient builds a small deterministic NRGBA test image.
+func intoGradient(w, h int) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.SetNRGBA(x, y, color.NRGBA{
+				R: uint8(x * 7),
+				G: uint8(y * 5),
+				B: uint8((x + y) * 3),
+				A: uint8(x ^ y),
+			})
+		}
+	}
+
+	return img
 }

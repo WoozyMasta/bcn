@@ -149,6 +149,37 @@ var goldenEncodeHashes = map[string]string{
 	"BC6HS/SF16/q10":      "a1cc3f7a98445ee8",
 }
 
+// TestGoldenEncodeOutput compares encoder+decoder output hashes with the frozen reference.
+// Run with BCN_GOLDEN_PRINT=1 to print a fresh map literal.
+func TestGoldenEncodeOutput(t *testing.T) {
+	if os.Getenv("BCN_GOLDEN_PRINT") != "" {
+		for _, c := range goldenCases() {
+			fmt.Printf("\t%q: %q,\n", c.name, goldenHash(t, c.format, c.scenario, c.quality))
+		}
+
+		t.Skip("printed golden hashes")
+	}
+
+	if len(goldenEncodeHashes) == 0 {
+		t.Skip("golden hashes not recorded yet")
+	}
+
+	for _, c := range goldenCases() {
+		got := goldenHash(t, c.format, c.scenario, c.quality)
+		want, ok := goldenEncodeHashes[c.name]
+
+		if !ok {
+			t.Errorf("%s: no golden hash recorded", c.name)
+
+			continue
+		}
+
+		if got != want {
+			t.Errorf("%s: output hash %s, want %s", c.name, got, want)
+		}
+	}
+}
+
 // goldenImage returns a deterministic 64x64 test image per scenario.
 func goldenImage(scenario string) []byte {
 	const w, h = 64, 64
@@ -283,35 +314,4 @@ func goldenHash(t *testing.T, format Format, scenario string, quality int) strin
 	sum := sha256.Sum256(append(encoded, decoded...))
 
 	return hex.EncodeToString(sum[:8])
-}
-
-// TestGoldenEncodeOutput compares encoder+decoder output hashes with the frozen reference.
-// Run with BCN_GOLDEN_PRINT=1 to print a fresh map literal.
-func TestGoldenEncodeOutput(t *testing.T) {
-	if os.Getenv("BCN_GOLDEN_PRINT") != "" {
-		for _, c := range goldenCases() {
-			fmt.Printf("\t%q: %q,\n", c.name, goldenHash(t, c.format, c.scenario, c.quality))
-		}
-
-		t.Skip("printed golden hashes")
-	}
-
-	if len(goldenEncodeHashes) == 0 {
-		t.Skip("golden hashes not recorded yet")
-	}
-
-	for _, c := range goldenCases() {
-		got := goldenHash(t, c.format, c.scenario, c.quality)
-		want, ok := goldenEncodeHashes[c.name]
-
-		if !ok {
-			t.Errorf("%s: no golden hash recorded", c.name)
-
-			continue
-		}
-
-		if got != want {
-			t.Errorf("%s: output hash %s, want %s", c.name, got, want)
-		}
-	}
 }

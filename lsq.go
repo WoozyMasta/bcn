@@ -4,6 +4,9 @@
 
 package bcn
 
+// maxAlphaErr is an effectively infinite cutoff for alphaBlockError.
+const maxAlphaErr = 1 << 30
+
 // Least-squares endpoint refinement for the BC1-style color palette and the BC3/BC4/BC5 alpha palette.
 // Given a fixed index assignment, the optimal pair of endpoints minimizing
 // the squared reconstruction error has a closed-form solution (normal equations).
@@ -27,11 +30,24 @@ var (
 	colorBetaNum3 = [4]int{0, 2, 1, 0}
 )
 
+// alphaBetaNum maps a BC3/BC4 8-value alpha palette index to its interpolation numerator b (denominator 7):
+// entries are {a0, a1, (6a0+a1)/7 ... (a0+6a1)/7}
+// so index {0,1,2,3,4,5,6,7} -> b {0,7,1,2,3,4,5,6}.
+// The encoder always emits the 8-value mode (a0 >= a1),
+// so the 6-value mapping is not needed here.
+var alphaBetaNum = [8]int{0, 7, 1, 2, 3, 4, 5, 6}
+
 // lsqColorSums stores the normal matrix and endpoint projections for RGB fitting.
 type lsqColorSums struct {
 	saa, sbb, sab    int // Normal matrix: sum(a*a), sum(b*b), sum(a*b).
 	sapR, sapG, sapB int // Endpoint-0 projections: sum(a*R), sum(a*G), sum(a*B).
 	sbpR, sbpG, sbpB int // Endpoint-1 projections: sum(b*R), sum(b*G), sum(b*B).
+}
+
+// lsqAlphaSums stores the normal matrix and endpoint projections for alpha fitting.
+type lsqAlphaSums struct {
+	saa, sbb, sab int
+	sap, sbp      int
 }
 
 // lsqColorRefine polishes an ordered BC1 endpoint pair with iterated
@@ -183,19 +199,6 @@ func roundRatio(num, denom int64) int {
 	return int((num + denom/2) / denom)
 }
 
-// alphaBetaNum maps a BC3/BC4 8-value alpha palette index to its interpolation numerator b (denominator 7):
-// entries are {a0, a1, (6a0+a1)/7 ... (a0+6a1)/7}
-// so index {0,1,2,3,4,5,6,7} -> b {0,7,1,2,3,4,5,6}.
-// The encoder always emits the 8-value mode (a0 >= a1),
-// so the 6-value mapping is not needed here.
-var alphaBetaNum = [8]int{0, 7, 1, 2, 3, 4, 5, 6}
-
-// lsqAlphaSums stores the normal matrix and endpoint projections for alpha fitting.
-type lsqAlphaSums struct {
-	saa, sbb, sab int
-	sap, sbp      int
-}
-
 // lsqAlphaRefine polishes an ordered alpha endpoint pair (a0 >= a1)
 // with iterated least-squares fitting, accepting a candidate only when it lowers the alpha block error.
 // The returned pair keeps a0 >= a1 (8-value mode) and never collapses to a0 == a1.
@@ -236,9 +239,6 @@ func lsqAlphaRefine(alpha [16]uint8, a0, a1 uint8, iters int) (uint8, uint8) {
 
 	return bestA0, bestA1
 }
-
-// maxAlphaErr is an effectively infinite cutoff for alphaBlockError.
-const maxAlphaErr = 1 << 30
 
 // lsqAlphaSolve assigns each sample to its nearest entry of the 8-value palette for (a0, a1)
 // and returns the least-squares-optimal endpoints. ok is false on a degenerate distribution.

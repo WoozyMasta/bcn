@@ -4,6 +4,12 @@
 
 package bcn
 
+// lut5to8 expands a 5-bit channel to 8 bits: (v*255 + 15) / 31.
+var lut5to8 [32]uint8
+
+// lut6to8 expands a 6-bit channel to 8 bits: (v*255 + 31) / 63.
+var lut6to8 [64]uint8
+
 // rgba8 is a compact RGBA pixel used internally in 4x4 block operations.
 type rgba8 struct {
 	r, g, b, a uint8
@@ -22,12 +28,6 @@ func rgb565(c rgba8) uint16 {
 
 	return (r << 11) | (g << 5) | b
 }
-
-// lut5to8 expands a 5-bit channel to 8 bits: (v*255 + 15) / 31.
-var lut5to8 [32]uint8
-
-// lut6to8 expands a 6-bit channel to 8 bits: (v*255 + 31) / 63.
-var lut6to8 [64]uint8
 
 // init initializes lookup tables for expanding packed color channels.
 func init() {

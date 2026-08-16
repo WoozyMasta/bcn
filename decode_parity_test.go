@@ -15,14 +15,6 @@ import (
 // parityDir is the directory containing external decoder parity fixtures.
 const parityDir = "testdata/parity/"
 
-// parityPublicCase describes one format's public API parity fixture.
-type parityPublicCase struct {
-	name      string
-	format    Format
-	blockSize int
-	maxDelta  byte
-}
-
 // parityPublicCases lists compressed formats checked through the public decode API.
 var parityPublicCases = []parityPublicCase{
 	{"BC1", FormatBC1, 8, 1},
@@ -33,60 +25,12 @@ var parityPublicCases = []parityPublicCase{
 	{"BC7", FormatBC7, 16, 0},
 }
 
-// parityFile reads one decoder parity fixture from parityDir.
-func parityFile(t *testing.T, name string) []byte {
-	t.Helper()
-
-	b, err := os.ReadFile(parityDir + name)
-	if err != nil {
-		t.Fatalf("read %s: %v", name, err)
-	}
-
-	return b
-}
-
-// parityBytes compares a decoder output to an external reference. Legacy LDR
-// formats permit a one-unit component difference from interpolation rounding.
-func parityBytes(t *testing.T, format string, block, got, want []byte, index int, maxDelta byte) {
-	t.Helper()
-
-	if len(got) != len(want) {
-		t.Fatalf("%s block %d: len %d, want %d", format, index, len(got), len(want))
-	}
-
-	for i := range want {
-		delta := byteDelta(got[i], want[i])
-		if delta > maxDelta {
-			t.Fatalf(
-				"%s block %d byte %d: got %#02x, want %#02x (delta %d, max %d); data=%x",
-				format, index, i, got[i], want[i], delta, maxDelta, block)
-		}
-	}
-}
-
-// byteDelta returns the absolute difference between two byte values.
-func byteDelta(a, b byte) byte {
-	if a > b {
-		return a - b
-	}
-
-	return b - a
-}
-
-// parityRGBA checks a block decoder against its external RGBA fixture.
-func parityRGBA(t *testing.T, format string, blockSize int, maxDelta byte, decode func([]byte) [64]byte) {
-	t.Helper()
-
-	blocks, want := parityFile(t, format+".blocks"), parityFile(t, format+".rgba")
-	if len(blocks)%blockSize != 0 || len(want) != len(blocks)/blockSize*64 {
-		t.Fatalf("%s: malformed fixture", format)
-	}
-
-	for i := 0; i < len(blocks)/blockSize; i++ {
-		block := blocks[i*blockSize : (i+1)*blockSize]
-		got := decode(block)
-		parityBytes(t, format, block, got[:], want[i*64:(i+1)*64], i, maxDelta)
-	}
+// parityPublicCase describes one format's public API parity fixture.
+type parityPublicCase struct {
+	name      string
+	format    Format
+	blockSize int
+	maxDelta  byte
 }
 
 // TestDecodeParityFixtures compares block decoders with external reference fixtures.
@@ -248,5 +192,61 @@ func parityBC6H(t *testing.T, fixture string, signed bool) {
 					signed, i, component, value, expected, block)
 			}
 		}
+	}
+}
+
+// parityFile reads one decoder parity fixture from parityDir.
+func parityFile(t *testing.T, name string) []byte {
+	t.Helper()
+
+	b, err := os.ReadFile(parityDir + name)
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
+	}
+
+	return b
+}
+
+// parityBytes compares a decoder output to an external reference. Legacy LDR
+// formats permit a one-unit component difference from interpolation rounding.
+func parityBytes(t *testing.T, format string, block, got, want []byte, index int, maxDelta byte) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Fatalf("%s block %d: len %d, want %d", format, index, len(got), len(want))
+	}
+
+	for i := range want {
+		delta := byteDelta(got[i], want[i])
+		if delta > maxDelta {
+			t.Fatalf(
+				"%s block %d byte %d: got %#02x, want %#02x (delta %d, max %d); data=%x",
+				format, index, i, got[i], want[i], delta, maxDelta, block)
+		}
+	}
+}
+
+// byteDelta returns the absolute difference between two byte values.
+func byteDelta(a, b byte) byte {
+	if a > b {
+		return a - b
+	}
+
+	return b - a
+}
+
+// parityRGBA checks a block decoder against its external RGBA fixture.
+func parityRGBA(t *testing.T, format string, blockSize int, maxDelta byte, decode func([]byte) [64]byte) {
+	t.Helper()
+
+	blocks, want := parityFile(t, format+".blocks"), parityFile(t, format+".rgba")
+	if len(blocks)%blockSize != 0 || len(want) != len(blocks)/blockSize*64 {
+		t.Fatalf("%s: malformed fixture", format)
+	}
+
+	for i := 0; i < len(blocks)/blockSize; i++ {
+		block := blocks[i*blockSize : (i+1)*blockSize]
+		got := decode(block)
+		parityBytes(t, format, block, got[:], want[i*64:(i+1)*64], i, maxDelta)
 	}
 }
