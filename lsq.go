@@ -4,7 +4,7 @@
 
 package bcn
 
-// maxAlphaErr is an effectively infinite cutoff for alphaBlockError.
+// maxAlphaErr is an effectively infinite cutoff for alpha block error calculations.
 const maxAlphaErr = 1 << 30
 
 // Least-squares endpoint refinement for the BC1-style color palette and the BC3/BC4/BC5 alpha palette.

@@ -93,7 +93,7 @@ func FuzzAlphaKernels(f *testing.F) {
 			t.Skip("alpha kernels unavailable")
 		}
 
-		errWant := alphaBlockErrorScalar(&palette, &alpha, 1<<62)
+		errWant := alphaBlockErrorScalar(&palette, &alpha, maxAlphaErr)
 		if errGot != errWant {
 			t.Fatalf("alphaBlockError: got %d want %d", errGot, errWant)
 		}

@@ -161,7 +161,7 @@ func encodeAlphaBlock(alpha [16]uint8, alphaTries, lsqIters int) [8]byte {
 	}
 
 	bestA0, bestA1 := a0, a1
-	bestErr := alphaBlockError(alpha, bestA0, bestA1, 1<<62)
+	bestErr := alphaBlockError(alpha, bestA0, bestA1, maxAlphaErr)
 
 	if alphaTries > 0 && bestErr != 0 {
 		step := 1
@@ -373,7 +373,7 @@ func encodeSignedAlphaBlock(samples [16]int, alphaTries int) [8]byte {
 	}
 
 	bestA0, bestA1 := a0, a1
-	bestErr := signedAlphaBlockError(&samples, a0, a1, 1<<62)
+	bestErr := signedAlphaBlockError(&samples, a0, a1, maxAlphaErr)
 
 	for i := range alphaTries {
 		cand0 := clampSNORM(a0 + (i%3 - 1))

@@ -200,13 +200,13 @@ func bc6hBlockPreQ(block [48]uint16, signed bool) [16][3]int {
 
 // bc6hMaxDistPair returns the two texels in pq with the greatest L2 distance.
 func bc6hMaxDistPair(pq *[16][3]int) ([3]int, [3]int) {
-	bi, bj, bestD := 0, 1, -1
+	bi, bj, bestD := 0, 1, int64(-1)
 
 	for i := range 16 {
 		for j := i + 1; j < 16; j++ {
-			dr := pq[i][0] - pq[j][0]
-			dg := pq[i][1] - pq[j][1]
-			db := pq[i][2] - pq[j][2]
+			dr := int64(pq[i][0] - pq[j][0])
+			dg := int64(pq[i][1] - pq[j][1])
+			db := int64(pq[i][2] - pq[j][2])
 
 			if d := dr*dr + dg*dg + db*db; d > bestD {
 				bestD, bi, bj = d, i, j
@@ -219,7 +219,7 @@ func bc6hMaxDistPair(pq *[16][3]int) ([3]int, [3]int) {
 
 // bc6hSubsetMaxDistPair returns max-distance pair within one subset.
 func bc6hSubsetMaxDistPair(pq *[16][3]int, part int, subset int) ([3]int, [3]int) {
-	bi, bj, bestD := -1, -1, -1
+	bi, bj, bestD := -1, -1, int64(-1)
 
 	var first [3]int
 
@@ -240,9 +240,9 @@ func bc6hSubsetMaxDistPair(pq *[16][3]int, part int, subset int) ([3]int, [3]int
 				continue
 			}
 
-			dr := pq[i][0] - pq[j][0]
-			dg := pq[i][1] - pq[j][1]
-			db := pq[i][2] - pq[j][2]
+			dr := int64(pq[i][0] - pq[j][0])
+			dg := int64(pq[i][1] - pq[j][1])
+			db := int64(pq[i][2] - pq[j][2])
 
 			if d := dr*dr + dg*dg + db*db; d > bestD {
 				bestD, bi, bj = d, i, j
@@ -266,12 +266,12 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 		maxN = 32
 	}
 
-	var keys [32]int
+	var keys [32]int64
 
 	for p := range 32 {
 		var (
-			sum   [2][3]int
-			sumSq [2][3]int
+			sum   [2][3]int64
+			sumSq [2][3]int64
 			cnt   [2]int
 		)
 
@@ -279,9 +279,9 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 
 		for i := range 16 {
 			s := int(parts[i] & 0x01)
-			r := int(blk32[i])
-			g := int(blk32[16+i])
-			b := int(blk32[32+i])
+			r := int64(blk32[i])
+			g := int64(blk32[16+i])
+			b := int64(blk32[32+i])
 			sum[s][0] += r
 			sum[s][1] += g
 			sum[s][2] += b
@@ -291,18 +291,18 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 			cnt[s]++
 		}
 
-		total := 0
+		total := int64(0)
 
 		for s := range 2 {
 			if cnt[s] > 0 {
 				for c := range 3 {
-					mean := sum[s][c] / cnt[s]
-					total += sumSq[s][c] - 2*mean*sum[s][c] + cnt[s]*mean*mean
+					mean := sum[s][c] / int64(cnt[s])
+					total += sumSq[s][c] - 2*mean*sum[s][c] + int64(cnt[s])*mean*mean
 				}
 			}
 		}
 
-		keys[p] = total<<5 | p
+		keys[p] = total<<5 | int64(p)
 	}
 
 	// partial selection sort for the top maxN smallest keys
@@ -320,7 +320,7 @@ func bc6hRank2SubsetN(blk32 *[48]int32, maxN int) [32]int {
 	var order [32]int
 
 	for i := range maxN {
-		order[i] = keys[i] & 0x1F
+		order[i] = int(keys[i] & 0x1F)
 	}
 
 	return order

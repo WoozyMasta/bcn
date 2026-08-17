@@ -298,7 +298,7 @@ func TestAlphaBlockErrorEquivalence(t *testing.T) {
 			t.Skip("alpha score kernel unavailable on this platform")
 		}
 
-		want := alphaBlockErrorScalar(&palette, &alpha, 1<<62)
+		want := alphaBlockErrorScalar(&palette, &alpha, maxAlphaErr)
 		if got != want {
 			t.Fatalf("iter %d a0=%d a1=%d: got %d, want %d\nalpha=%v\npalette=%v",
 				iter, a0, a1, got, want, alpha, palette)
