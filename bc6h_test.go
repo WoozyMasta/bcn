@@ -278,6 +278,7 @@ func TestDDSBC6HRoundTrip(t *testing.T) {
 
 // TestEncodeBC6HNoPanic checks that varied HDR blocks encode without panicking.
 func TestEncodeBC6HNoPanic(t *testing.T) {
+	// #nosec G404 // seeded test data must be reproducible.
 	rng := rand.New(rand.NewPCG(0xBC6, 42))
 
 	const w, h = 64, 64
@@ -286,8 +287,8 @@ func TestEncodeBC6HNoPanic(t *testing.T) {
 
 	for i := range src {
 		// generate valid half-float unsigned values (no NaN/Inf)
-		exp := uint16(rng.IntN(30)+1) << 10
-		man := uint16(rng.IntN(1024))
+		exp := uint16(rng.IntN(30)+1) << 10 // #nosec G115 // IntN bound keeps the exponent in range.
+		man := uint16(rng.IntN(1024))       // #nosec G115 // IntN bounds the mantissa to 10 bits.
 		src[i] = exp | man
 	}
 
@@ -345,11 +346,12 @@ func TestEncodeBC6HRoundTrip(t *testing.T) {
 	// MSE floor is set at 80% of max possible error for uniform-random data (full half range).
 	const w2, h2 = 8, 8
 
+	// #nosec G404 // seeded test data must be reproducible.
 	rng := rand.New(rand.NewPCG(0xC0FFEE, 7))
 	src2 := make([]uint16, w2*h2*3)
 
 	for i := range src2 {
-		src2[i] = uint16(rng.IntN(0x7C00))
+		src2[i] = uint16(rng.IntN(0x7C00)) // #nosec G115 // IntN bound is below uint16 max.
 	}
 
 	comp2, err := EncodeBC6H(src2, w2, h2, false)
@@ -378,11 +380,12 @@ func TestEncodeBC6HSignedRoundTrip(t *testing.T) {
 	const w, h = 8, 8
 
 	src := make([]uint16, w*h*3)
+	// #nosec G404 // seeded test data must be reproducible.
 	rng := rand.New(rand.NewPCG(0xDEAD, 13))
 
 	for i := range src {
 		// Signed half-float values in [-8, 8) with both signs represented.
-		src[i] = uint16(0x3C00 + rng.IntN(0x1C00))
+		src[i] = uint16(0x3C00 + rng.IntN(0x1C00)) // #nosec G115 // generated values stay below 0x5800.
 		if rng.IntN(2) != 0 {
 			src[i] |= 0x8000
 		}
@@ -416,11 +419,12 @@ func TestBC6HSignedBlockErrorIncludesSign(t *testing.T) {
 func TestKTXRoundTripBC6H(t *testing.T) {
 	const w, h = 8, 8
 
+	// #nosec G404 // seeded test data must be reproducible.
 	rng := rand.New(rand.NewPCG(0x4B5458, 99))
 	src := make([]uint16, w*h*3)
 
 	for i := range src {
-		src[i] = uint16(rng.IntN(0x7C00))
+		src[i] = uint16(rng.IntN(0x7C00)) // #nosec G115 // IntN bound is below uint16 max.
 	}
 
 	compressed, err := EncodeBC6H(src, w, h, false)
@@ -459,6 +463,7 @@ func TestKTXRoundTripBC6H(t *testing.T) {
 func TestEncodeBC6HFloat32RoundTrip(t *testing.T) {
 	const w, h = 8, 8
 
+	// #nosec G404 // seeded test data must be reproducible.
 	rng := rand.New(rand.NewPCG(0xF32, 5))
 	src := make([]float32, w*h*3)
 

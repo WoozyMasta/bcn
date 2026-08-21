@@ -284,7 +284,7 @@ func TestBC7EncodeSolid(t *testing.T) {
 
 	rgba := make([]byte, w*h*4)
 
-	for i := 0; i < len(rgba); i += 4 {
+	for i := 0; i+3 < len(rgba); i += 4 {
 		rgba[i+0], rgba[i+1], rgba[i+2], rgba[i+3] = 200, 100, 60, 255
 	}
 

@@ -34,7 +34,7 @@ func TestDDSDX10BCSRGBRead(t *testing.T) {
 					Flags:             DDSFlagCaps | DDSFlagHeight | DDSFlagWidth | DDSFlagLinearSize | DDSFlagPixelFormat,
 					Width:             4,
 					Height:            4,
-					PitchOrLinearSize: uint32(tt.size),
+					PitchOrLinearSize: uint32(tt.size), // #nosec G115 // fixture sizes are fixed at 8 or 16 bytes.
 					Caps:              DDSCapsTexture,
 					PixelFormat: DDSPixelFormat{
 						Size:   DDSPixelFormatSize,

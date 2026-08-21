@@ -188,7 +188,7 @@ func intoGradient(w, h int) *image.NRGBA {
 				R: uint8(x * 7),
 				G: uint8(y * 5),
 				B: uint8((x + y) * 3),
-				A: uint8(x ^ y),
+				A: uint8((x ^ y) & 0xFF),
 			})
 		}
 	}

@@ -35,20 +35,20 @@ func TestBC1PaletteExhaustivePerChannel(t *testing.T) {
 
 	// Red and blue: all 32x32 5-bit pairs; green fixed at both extremes to hit
 	// c0>c1 and c0<=c1 orderings for the same channel pair.
-	for r0 := range 32 {
-		for r1 := range 32 {
-			check(uint16(r0<<11), uint16(r1<<11))
-			check(uint16(r0<<11|0x7FF), uint16(r1<<11|0x7FF))
-			check(uint16(r0), uint16(r1))               // blue channel sweep
-			check(uint16(r0|0xFFE0), uint16(r1|0xFFE0)) // blue with c0>c1 bias
+	for r0 := range uint16(32) {
+		for r1 := range uint16(32) {
+			check(r0<<11, r1<<11)
+			check(r0<<11|0x7FF, r1<<11|0x7FF)
+			check(r0, r1)               // blue channel sweep
+			check(r0|0xFFE0, r1|0xFFE0) // blue with c0>c1 bias
 		}
 	}
 
 	// Green: all 64x64 6-bit pairs, with low/high R+B to exercise both modes.
-	for g0 := range 64 {
-		for g1 := range 64 {
-			check(uint16(g0<<5), uint16(g1<<5))
-			check(uint16(g0<<5|0xF81F), uint16(g1<<5|0xF81F))
+	for g0 := range uint16(64) {
+		for g1 := range uint16(64) {
+			check(g0<<5, g1<<5)
+			check(g0<<5|0xF81F, g1<<5|0xF81F)
 		}
 	}
 }

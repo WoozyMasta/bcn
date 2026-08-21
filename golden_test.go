@@ -6,6 +6,7 @@ package bcn
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -292,8 +293,11 @@ func goldenHash(t *testing.T, format Format, scenario string, quality int) strin
 		h := sha256.New()
 		h.Write(encoded)
 
+		var halfBytes [2]byte
+
 		for _, v := range decoded {
-			h.Write([]byte{byte(v), byte(v >> 8)})
+			binary.LittleEndian.PutUint16(halfBytes[:], v)
+			h.Write(halfBytes[:])
 		}
 
 		return hex.EncodeToString(h.Sum(nil)[:8])

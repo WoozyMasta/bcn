@@ -87,6 +87,7 @@ func TestBC7DecodeMode6Endpoints(t *testing.T) {
 
 // TestBC7DecodeNoPanic checks varied and truncated BC7 payloads do not panic.
 func TestBC7DecodeNoPanic(t *testing.T) {
+	// #nosec G404 // deterministic malformed payloads keep this test reproducible.
 	rng := rand.New(rand.NewSource(1))
 	dims := [][2]int{{1, 1}, {3, 5}, {4, 4}, {7, 9}, {16, 16}}
 
@@ -103,7 +104,9 @@ func TestBC7DecodeNoPanic(t *testing.T) {
 			}
 
 			data := make([]byte, n)
-			rng.Read(data)
+			if _, err := rng.Read(data); err != nil {
+				t.Fatalf("fill payload: %v", err)
+			}
 
 			out, err := decodeBlocksWithOptions(data, w, h, FormatBC7, &DecodeOptions{Workers: 1})
 			if err != nil {

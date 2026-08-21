@@ -56,10 +56,10 @@ func TestBC2AlphaQuantization(t *testing.T) {
 
 	for i := range 16 {
 		orig := img.Pix[i*4+3]
-		want := uint8((int(orig)+8)/17) * 17
+		want := (uint16(orig) + 8) / 17 * 17
 		got := decoded.Pix[i*4+3]
 
-		if got != want {
+		if uint16(got) != want {
 			t.Fatalf("alpha mismatch at %d: got=%d want=%d", i, got, want)
 		}
 	}

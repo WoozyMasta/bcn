@@ -4,7 +4,10 @@
 
 package bcn
 
-import "testing"
+import (
+	"encoding/binary"
+	"testing"
+)
 
 // benchSinkMin and benchSinkMax retain benchmark results to prevent dead-code elimination.
 var benchSinkMin, benchSinkMax rgba8
@@ -185,7 +188,7 @@ func TestPackBC1IndicesEquivalence(t *testing.T) {
 	}
 	nextByte := func() uint8 { return uint8(next() >> 24) }
 
-	weights := []rgbWeightsFP{
+	weights := [...]rgbWeightsFP{
 		defaultWeightsFP,
 		balancedWeightsFP,
 		{r: 1, g: 1, b: 1},
@@ -234,7 +237,7 @@ func TestScoreBC1PaletteEquivalence(t *testing.T) {
 	}
 	nextByte := func() uint8 { return uint8(next() >> 24) }
 
-	weights := []rgbWeightsFP{
+	weights := [...]rgbWeightsFP{
 		defaultWeightsFP,
 		balancedWeightsFP,
 		{r: 1, g: 1, b: 1},
@@ -249,8 +252,8 @@ func TestScoreBC1PaletteEquivalence(t *testing.T) {
 			block[i] = rgba8{nextByte(), nextByte(), nextByte(), 255}
 		}
 
-		c0 := uint16(next())
-		c1 := uint16(next())
+		c0 := uint16(next()) // #nosec G115 // low 16 bits intentionally form a packed endpoint.
+		c1 := uint16(next()) // #nosec G115 // low 16 bits intentionally form a packed endpoint.
 		// Half the cases force c0 == c1 (3-color palette with black entry 3).
 		if next()&3 == 0 {
 			c1 = c0
@@ -372,7 +375,7 @@ func TestLSQColorAccumulateEquivalence(t *testing.T) {
 	}
 	nextByte := func() uint8 { return uint8(next() >> 24) }
 
-	weights := []rgbWeightsFP{
+	weights := [...]rgbWeightsFP{
 		defaultWeightsFP,
 		balancedWeightsFP,
 		{r: 1, g: 1, b: 1},
@@ -386,7 +389,8 @@ func TestLSQColorAccumulateEquivalence(t *testing.T) {
 			block[i] = rgba8{nextByte(), nextByte(), nextByte(), nextByte()}
 		}
 
-		c0, c1 := uint16(next()), uint16(next())
+		c0 := uint16(next()) // #nosec G115 // low 16 bits intentionally form a packed endpoint.
+		c1 := uint16(next()) // #nosec G115 // low 16 bits intentionally form a packed endpoint.
 		palette := bc1Palette(c0, c1)
 		hasAlpha := next()&1 == 0
 		threshold := uint8(next() >> 24)
@@ -536,10 +540,8 @@ func decodePayloadBC1(blocks int) []byte {
 				c1 |= uint16(b/2) & 0x7E0
 			}
 
-			data[off] = byte(c0)
-			data[off+1] = byte(c0 >> 8)
-			data[off+2] = byte(c1)
-			data[off+3] = byte(c1 >> 8)
+			binary.LittleEndian.PutUint16(data[off:off+2], c0)
+			binary.LittleEndian.PutUint16(data[off+2:off+4], c1)
 
 			for i := 4; i < 8; i++ {
 				data[off+i] = next()
@@ -591,7 +593,7 @@ func checkDecodeRangeASM(t *testing.T, name string, payload []byte, blockSize in
 // pairs across calls plus pseudo-random index bits.
 func alphaPayload(blocks, seed int) []byte {
 	data := make([]byte, blocks*8)
-	state := uint32(seed)
+	state := uint32(seed) // #nosec G115 // test rounds bound seeds to [0,255].
 	next := func() byte {
 		state = state*1664525 + 1013904223
 
@@ -600,9 +602,8 @@ func alphaPayload(blocks, seed int) []byte {
 
 	for b := range blocks {
 		off := b * 8
-		pair := seed*blocks + b
-		data[off] = byte(pair >> 8)
-		data[off+1] = byte(pair)
+		pair := uint16(seed*blocks + b) // #nosec G115 // callers cover the uint16 endpoint-pair range.
+		binary.BigEndian.PutUint16(data[off:off+2], pair)
 
 		for i := 2; i < 8; i++ {
 			data[off+i] = next()
