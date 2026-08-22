@@ -152,7 +152,7 @@ func bc7Mode3Assign(block [16]rgba8, part [16]uint8, pal [2][4]rgba8) [16]uint8 
 }
 
 // encodeBC7Mode3WithOrder encodes mode 3 using a pre-ranked partition order.
-func encodeBC7Mode3WithOrder(block [16]rgba8, order [64]int, tries int) ([16]byte, int, bool) {
+func encodeBC7Mode3WithOrder(block [16]rgba8, order *[64]int, tries int) ([16]byte, int, bool) {
 	return bc7Mode3.encodeWithOrder(block, order, tries)
 }
 

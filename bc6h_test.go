@@ -129,7 +129,7 @@ func TestHalfRoundTrip(t *testing.T) {
 
 // TestDecodeBC6HNoPanic ensures decodeBlockBC6H never panics on any 16-byte input,
 // covering all valid and reserved modes for both signed and unsigned.
-func TestDecodeBC6HNoPanic(t *testing.T) {
+func TestDecodeBC6HNoPanic(_ *testing.T) {
 	// Exercise a variety of 16-byte blocks including reserved mode bit patterns.
 	probes := [][16]byte{
 		{}, // all zeros
@@ -161,7 +161,7 @@ func TestDecodeBC6HNoPanic(t *testing.T) {
 func FuzzDecodeBC6HNoPanic(f *testing.F) {
 	f.Add([]byte{0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
 	f.Add([]byte{0x0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
-	f.Fuzz(func(t *testing.T, b []byte) {
+	f.Fuzz(func(_ *testing.T, b []byte) {
 		if len(b) != 16 {
 			return
 		}
@@ -179,7 +179,12 @@ func TestDecodeBC6HFromFile(t *testing.T) {
 	if err != nil {
 		t.Skipf("test image not found: %v", err)
 	}
-	defer f.Close()
+
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Errorf("close BC6H fixture: %v", err)
+		}
+	}()
 
 	dds, err := ReadDDS(f)
 	if err != nil {
@@ -241,7 +246,12 @@ func TestDDSBC6HRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Skipf("test image not found: %v", err)
 	}
-	defer f.Close()
+
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Errorf("close BC6H fixture: %v", err)
+		}
+	}()
 
 	dds, err := ReadDDS(f)
 	if err != nil {

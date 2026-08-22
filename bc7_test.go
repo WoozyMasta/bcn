@@ -48,7 +48,7 @@ func TestBC7DecodeMode6Solid(t *testing.T) {
 	// Equal endpoints (p-bit 0): every texel decodes to (v7<<1) per channel.
 	var idx [16]uint32
 
-	block := bc7Mode6(100, 50, 30, 120, 0, 100, 50, 30, 120, 0, idx)
+	block := bc7Mode6(100, 50, 30, 120, idx)
 	want := [4]byte{200, 100, 60, 240}
 
 	got := decodeBlockBC7(block)
@@ -67,7 +67,7 @@ func TestBC7DecodeMode6Endpoints(t *testing.T) {
 	// Distinct endpoints; index 0 selects ep0, index 15 selects ep1.
 	idx := [16]uint32{}
 	idx[1] = 15
-	block := bc7Mode6(100, 50, 30, 120, 0, 20, 110, 10, 60, 0, idx)
+	block := bc7Mode6(20, 110, 10, 60, idx)
 	ep0 := [4]byte{200, 100, 60, 240}
 	ep1 := [4]byte{40, 220, 20, 120}
 
@@ -123,7 +123,7 @@ func TestBC7DecodeNoPanic(t *testing.T) {
 // TestBC7KTXRoundTripRead checks BC7 payload round-tripping through KTX.
 func TestBC7KTXRoundTripRead(t *testing.T) {
 	idx := [16]uint32{}
-	block := bc7Mode6(100, 50, 30, 120, 0, 100, 50, 30, 120, 0, idx)
+	block := bc7Mode6(100, 50, 30, 120, idx)
 	want := [4]byte{200, 100, 60, 240}
 
 	k := &KTX{Format: FormatBC7, Width: 4, Height: 4, Faces: []Face{{Mipmaps: [][]byte{block}}}}
@@ -156,7 +156,7 @@ func TestBC7KTXRoundTripRead(t *testing.T) {
 // TestBC7DDSDX10Read checks BC7 payload decoding from a DX10 DDS container.
 func TestBC7DDSDX10Read(t *testing.T) {
 	idx := [16]uint32{}
-	block := bc7Mode6(100, 50, 30, 120, 0, 100, 50, 30, 120, 0, idx)
+	block := bc7Mode6(100, 50, 30, 120, idx)
 
 	var buf bytes.Buffer
 
@@ -209,21 +209,21 @@ func TestBC7DDSDX10Read(t *testing.T) {
 // bc7Mode6 builds a single-subset BC7 mode 6 block.
 // Each endpoint channel is 7 bits plus a per-endpoint P-bit;
 // texel 0 is the anchor (3-bit index), the rest use 4-bit indices.
-func bc7Mode6(r0, g0, b0, a0, p0, r1, g1, b1, a1, p1 uint32, idx [16]uint32) []byte {
+func bc7Mode6(r1, g1, b1, a1 uint32, idx [16]uint32) []byte {
 	var w bc7BitWriter
 
 	w.put(0, 6) // mode 6: six leading zeros ...
 	w.put(1, 1) // ... then the set bit
-	w.put(r0, 7)
+	w.put(100, 7)
 	w.put(r1, 7)
-	w.put(g0, 7)
+	w.put(50, 7)
 	w.put(g1, 7)
-	w.put(b0, 7)
+	w.put(30, 7)
 	w.put(b1, 7)
-	w.put(a0, 7)
+	w.put(120, 7)
 	w.put(a1, 7)
-	w.put(p0, 1)
-	w.put(p1, 1)
+	w.put(0, 1)
+	w.put(0, 1)
 	w.put(idx[0], 3) // anchor texel: one fewer bit
 
 	for i := 1; i < 16; i++ {

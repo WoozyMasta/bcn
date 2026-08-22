@@ -210,7 +210,7 @@ func bc7Mode1Assign(block *[16]rgba8, part *[16]uint8, pal *[2][8]rgba8) [16]uin
 }
 
 // encodeBC7Mode1WithOrder encodes mode 1 using a pre-ranked partition order.
-func encodeBC7Mode1WithOrder(block [16]rgba8, order [64]int, tries int) ([16]byte, int, bool) {
+func encodeBC7Mode1WithOrder(block [16]rgba8, order *[64]int, tries int) ([16]byte, int, bool) {
 	var bestBytes [16]byte
 
 	bestErr := 1 << 30

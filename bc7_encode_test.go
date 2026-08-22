@@ -57,7 +57,7 @@ func TestBC7EncoderSelfConsistent(t *testing.T) {
 			t.Errorf("%s mode5: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
 
-		if b, e, ok := encodeBC7Mode1WithOrder(blk, rank2Order, 16); ok && bc7DecodeSSE(blk, b) != e {
+		if b, e, ok := encodeBC7Mode1WithOrder(blk, &rank2Order, 16); ok && bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode1: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
 
@@ -73,7 +73,7 @@ func TestBC7EncoderSelfConsistent(t *testing.T) {
 			t.Errorf("%s mode2: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
 
-		if b, e, ok := encodeBC7Mode3WithOrder(blk, rank2Order, 16); ok && bc7DecodeSSE(blk, b) != e {
+		if b, e, ok := encodeBC7Mode3WithOrder(blk, &rank2Order, 16); ok && bc7DecodeSSE(blk, b) != e {
 			t.Errorf("%s mode3: reported %d, decoded %d", name, e, bc7DecodeSSE(blk, b))
 		}
 

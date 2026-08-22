@@ -99,7 +99,7 @@ func TestDecodeRangeBC3Equivalence(t *testing.T) {
 	const blocks = 256
 
 	for round := range 256 {
-		alpha := alphaPayload(blocks, round)
+		alpha := alphaPayload(round)
 		color := decodePayloadBC1(blocks)
 		payload := make([]byte, blocks*16)
 
@@ -114,10 +114,8 @@ func TestDecodeRangeBC3Equivalence(t *testing.T) {
 
 // TestDecodeRangeBC4Equivalence sweeps all alpha endpoint pairs through BC4.
 func TestDecodeRangeBC4Equivalence(t *testing.T) {
-	const blocks = 256
-
 	for round := range 256 {
-		payload := alphaPayload(blocks, round)
+		payload := alphaPayload(round)
 		checkDecodeRangeASM(t, "BC4", payload, 8, decodeRangeBC4ASM, func(data []byte) [64]byte {
 			alpha := decodeBlockBC4(data)
 
@@ -135,8 +133,8 @@ func TestDecodeRangeBC5Equivalence(t *testing.T) {
 	const blocks = 256
 
 	for round := range 128 {
-		r := alphaPayload(blocks, round)
-		g := alphaPayload(blocks, 255-round)
+		r := alphaPayload(round)
+		g := alphaPayload(255 - round)
 		payload := make([]byte, blocks*16)
 
 		for b := range blocks {
@@ -150,10 +148,8 @@ func TestDecodeRangeBC5Equivalence(t *testing.T) {
 
 // TestDecodeRangeBC4SEquivalence sweeps all signed alpha endpoint pairs through BC4S.
 func TestDecodeRangeBC4SEquivalence(t *testing.T) {
-	const blocks = 256
-
 	for round := range 256 {
-		payload := alphaPayload(blocks, round)
+		payload := alphaPayload(round)
 		checkDecodeRangeASM(t, "BC4S", payload, 8, decodeRangeBC4SASM, decodeBlockBC4S)
 	}
 }
@@ -163,8 +159,8 @@ func TestDecodeRangeBC5SEquivalence(t *testing.T) {
 	const blocks = 256
 
 	for round := range 128 {
-		r := alphaPayload(blocks, round)
-		g := alphaPayload(blocks, 255-round)
+		r := alphaPayload(round)
+		g := alphaPayload(255 - round)
 		payload := make([]byte, blocks*16)
 
 		for b := range blocks {
@@ -589,9 +585,11 @@ func checkDecodeRangeASM(t *testing.T, name string, payload []byte, blockSize in
 	}
 }
 
-// alphaPayload fills 8-byte alpha blocks: full sweep of (a0, a1) endpoint
-// pairs across calls plus pseudo-random index bits.
-func alphaPayload(blocks, seed int) []byte {
+// alphaPayload fills 256 8-byte blocks, covering all endpoint pairs across seeds
+// with deterministic pseudo-random index bits.
+func alphaPayload(seed int) []byte {
+	const blocks = 256
+
 	data := make([]byte, blocks*8)
 	state := uint32(seed) // #nosec G115 // test rounds bound seeds to [0,255].
 	next := func() byte {

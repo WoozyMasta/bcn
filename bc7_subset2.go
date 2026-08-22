@@ -92,12 +92,12 @@ func (m bc72Subset) encode(block [16]rgba8, maxPartitions int) ([16]byte, int, b
 	tries := min(maxPartitions, 64)
 	order := bc7Rank2SubsetN(&block, tries)
 
-	return m.encodeWithOrder(block, order, tries)
+	return m.encodeWithOrder(block, &order, tries)
 }
 
 // encodeWithOrder tries the caller-provided ranked two-subset partitions.
 // Sharing the order lets the opaque path reuse one rank2 pass for mode 1 and mode 3.
-func (m bc72Subset) encodeWithOrder(block [16]rgba8, order [64]int, tries int) ([16]byte, int, bool) {
+func (m bc72Subset) encodeWithOrder(block [16]rgba8, order *[64]int, tries int) ([16]byte, int, bool) {
 	tries = min(max(tries, 0), 64)
 
 	var bestBytes [16]byte

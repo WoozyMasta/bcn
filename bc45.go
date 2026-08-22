@@ -356,7 +356,7 @@ func signedAlphaBlockError(samples *[16]int, a0, a1, cutoff int) int {
 }
 
 // encodeSignedAlphaBlock encodes sixteen SNORM samples into one BC4 alpha block.
-func encodeSignedAlphaBlock(samples [16]int, alphaTries int) [8]byte {
+func encodeSignedAlphaBlock(samples *[16]int, alphaTries int) [8]byte {
 	minV, maxV := samples[0], samples[0]
 	for i := 1; i < len(samples); i++ {
 		minV = min(minV, samples[i])
@@ -373,7 +373,7 @@ func encodeSignedAlphaBlock(samples [16]int, alphaTries int) [8]byte {
 	}
 
 	bestA0, bestA1 := a0, a1
-	bestErr := signedAlphaBlockError(&samples, a0, a1, maxAlphaErr)
+	bestErr := signedAlphaBlockError(samples, a0, a1, maxAlphaErr)
 
 	for i := range alphaTries {
 		cand0 := clampSNORM(a0 + (i%3 - 1))
@@ -383,7 +383,7 @@ func encodeSignedAlphaBlock(samples [16]int, alphaTries int) [8]byte {
 			continue
 		}
 
-		if err := signedAlphaBlockError(&samples, cand0, cand1, bestErr); err < bestErr {
+		if err := signedAlphaBlockError(samples, cand0, cand1, bestErr); err < bestErr {
 			bestErr, bestA0, bestA1 = err, cand0, cand1
 		}
 	}
@@ -444,7 +444,7 @@ func encodeBlockBC4S(block [16]rgba8, opts EncodeOptions, channel bc4Channel) [8
 		}
 	}
 
-	return encodeSignedAlphaBlock(samples, qualitySettingsForOpts(opts).alphaTries)
+	return encodeSignedAlphaBlock(&samples, qualitySettingsForOpts(opts).alphaTries)
 }
 
 // decodeBlockBC4S decodes one signed BC4 block into normalized NRGBA pixels.

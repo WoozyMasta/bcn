@@ -8,7 +8,7 @@ package bcn
 // All callers mask the result to the target field width,
 // so the value is bounded and the conversion cannot produce an unintended high bit.
 //
-//nolint:gosec
+//nolint:gosec // All callers mask v to the target BPTC field width before packing.
 func bc6hU(v int) uint32 { return uint32(v) }
 
 // packBC6HMode0 packs a BC6H block using spec mode 1 (10.555, 2-subset, transformed, 3-bit indices).
