@@ -5,9 +5,9 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/reg"     //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/reg"     //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
 
 // genScoreBC1Palette emits the AVX2 kernel computing the total weighted block
@@ -36,6 +36,7 @@ func genScoreBC1Palette() {
 	c0 := GP32()
 	MOVL(cc, c0)
 	ANDL(U32(0xFFFF), c0)
+
 	c1 := GP32()
 	MOVL(cc, c1)
 	SHRL(Imm(16), c1)
@@ -43,11 +44,13 @@ func genScoreBC1Palette() {
 	// Extract block channels into resident YMM groups (pixels 0-7 and 8-15).
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	maskFF := YMM()
 	VPSRLD(Imm(24), ones, maskFF)
 
 	pxLo := YMM()
 	VMOVDQU(Mem{Base: block}, pxLo)
+
 	pxHi := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 32}, pxHi)
 
@@ -56,8 +59,10 @@ func genScoreBC1Palette() {
 
 	wr := YMM()
 	VPBROADCASTD(Mem{Base: wptr}, wr)
+
 	wg := YMM()
 	VPBROADCASTD(Mem{Base: wptr, Disp: 4}, wg)
+
 	wb := YMM()
 	VPBROADCASTD(Mem{Base: wptr, Disp: 8}, wb)
 
@@ -67,8 +72,10 @@ func genScoreBC1Palette() {
 	bcast := func(g GPVirtual) VecVirtual {
 		x := XMM()
 		VMOVD(g, x)
+
 		y := YMM()
 		VPBROADCASTD(x, y)
+
 		return y
 	}
 
@@ -80,6 +87,7 @@ func genScoreBC1Palette() {
 			VPSUBD(pv, blk, d)
 			VPMULLD(d, d, d)
 			VPMULLD(weight, d, d)
+
 			return d
 		}
 
@@ -98,14 +106,17 @@ func genScoreBC1Palette() {
 		if first {
 			VMOVDQU(eLo, runLo)
 			VMOVDQU(eHi, runHi)
+
 			return
 		}
+
 		VPMINSD(eLo, runLo, runLo)
 		VPMINSD(eHi, runHi, runHi)
 	}
 
 	r0, g0, b0 := expand565RGB(c0)
 	r1, g1, b1 := expand565RGB(c1)
+
 	scoreEntry(r0, g0, b0, true)
 	scoreEntry(r1, g1, b1, false)
 
@@ -114,6 +125,7 @@ func genScoreBC1Palette() {
 
 	// 3-color mode: entry 2 = (p0+p1)/2, entry 3 = black (origin).
 	scoreEntry(avgChan(r0, r1), avgChan(g0, g1), avgChan(b0, b1), false)
+
 	zero := GP32()
 	XORL(zero, zero)
 	scoreEntry(zero, zero, zero, false)
@@ -124,12 +136,15 @@ func genScoreBC1Palette() {
 	scoreEntry(interp3(r1, r0), interp3(g1, g0), interp3(b1, b0), false)
 
 	Label("reduce")
+
 	sum := YMM()
 	VPADDD(runHi, runLo, sum)
+
 	x := sum.AsX()
 	hi := XMM()
 	VEXTRACTI128(Imm(1), sum, hi)
 	VPADDD(hi, x, x)
+
 	t := XMM()
 	VPSHUFD(Imm(0x4E), x, t)
 	VPADDD(t, x, x)
@@ -147,12 +162,15 @@ func genScoreBC1Palette() {
 func splitChannels(px, maskFF VecVirtual) (r, g, b VecVirtual) {
 	r = YMM()
 	VPAND(maskFF, px, r)
+
 	g = YMM()
 	VPSRLD(Imm(8), px, g)
 	VPAND(maskFF, g, g)
+
 	b = YMM()
 	VPSRLD(Imm(16), px, b)
 	VPAND(maskFF, b, b)
+
 	return r, g, b
 }
 
@@ -161,5 +179,6 @@ func avgChan(a, b GPVirtual) GPVirtual {
 	t := GP32()
 	LEAQ(Mem{Base: a.As64(), Index: b.As64(), Scale: 1}, t.As64())
 	SHRL(Imm(1), t)
+
 	return t
 }

@@ -5,18 +5,20 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/reg"     //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/reg"     //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
 
 // genAlphaIdxShifts emits the per-lane bit positions used to pack eight 3-bit
 // alpha indices into a 24-bit field (sample i at bit 3i).
 func genAlphaIdxShifts() Mem {
 	m := GLOBL("alphaIdxShifts", RODATA|NOPTR)
+
 	for i := range 8 {
 		DATA(i*4, U32(uint32(i*3))) // #nosec G115 // small loop constants.
 	}
+
 	return m
 }
 
@@ -24,8 +26,10 @@ func genAlphaIdxShifts() Mem {
 func loadAlphaSamples(sp Register) (lo, hi VecVirtual) {
 	lo = YMM()
 	VPMOVZXBD(Mem{Base: sp}, lo)
+
 	hi = YMM()
 	VPMOVZXBD(Mem{Base: sp, Disp: 8}, hi)
+
 	return lo, hi
 }
 
@@ -34,6 +38,7 @@ func sqDiff(samp, pv VecVirtual) VecVirtual {
 	d := YMM()
 	VPSUBD(pv, samp, d)
 	VPMULLD(d, d, d)
+
 	return d
 }
 
@@ -45,6 +50,7 @@ func emitAlphaPaletteScratch(aa Register, ac Mem) Mem {
 	a0 := GP32()
 	MOVL(aa, a0)
 	ANDL(U32(0xFF), a0)
+
 	a1 := GP32()
 	MOVL(aa, a1)
 	SHRL(Imm(8), a1)
@@ -56,6 +62,7 @@ func emitAlphaPaletteScratch(aa Register, ac Mem) Mem {
 
 	scratch := AllocLocal(32)
 	VMOVDQU(palD, scratch)
+
 	return scratch
 }
 
@@ -80,6 +87,7 @@ func genAlphaBlockError(ac Mem) {
 
 	p0 := YMM()
 	VPBROADCASTD(pp, p0)
+
 	runLo := sqDiff(loS, p0)
 	runHi := sqDiff(hiS, p0)
 
@@ -92,7 +100,9 @@ func genAlphaBlockError(ac Mem) {
 
 	sum := YMM()
 	VPADDD(runHi, runLo, sum)
+
 	out := horizontalAddYMM(sum)
+
 	VZEROUPPER()
 	Store(out, ReturnIndex(0))
 	RET()
@@ -119,17 +129,21 @@ func genBestAlphaIndices(ac, shifts Mem) {
 
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	one := YMM()
 	VPSRLD(Imm(31), ones, one)
 
 	p0 := YMM()
 	VPBROADCASTD(pp, p0)
+
 	bestLo := sqDiff(loS, p0)
 	bestHi := sqDiff(hiS, p0)
 	idxLo := YMM()
 	VPXOR(idxLo, idxLo, idxLo)
+
 	idxHi := YMM()
 	VPXOR(idxHi, idxHi, idxHi)
+
 	cur := YMM()
 	VMOVDQU(one, cur)
 
@@ -164,6 +178,7 @@ func genBestAlphaIndices(ac, shifts Mem) {
 
 	res := GP64()
 	MOVL(loBits, res.As32())
+
 	hi := GP64()
 	MOVL(hiBits, hi.As32())
 	SHLQ(Imm(24), hi)
@@ -179,13 +194,16 @@ func horizontalAddYMM(v VecVirtual) GPVirtual {
 	hi := XMM()
 	VEXTRACTI128(Imm(1), v, hi)
 	VPADDD(hi, x, x)
+
 	t := XMM()
 	VPSHUFD(Imm(0x4E), x, t)
 	VPADDD(t, x, x)
 	VPSHUFD(Imm(0xE5), x, t)
 	VPADDD(t, x, x)
+
 	out := GP32()
 	VMOVD(x, out)
+
 	return out
 }
 
@@ -195,12 +213,15 @@ func horizontalOrYMM(v VecVirtual) GPVirtual {
 	hi := XMM()
 	VEXTRACTI128(Imm(1), v, hi)
 	VPOR(hi, x, x)
+
 	t := XMM()
 	VPSHUFD(Imm(0x4E), x, t)
 	VPOR(t, x, x)
 	VPSHUFD(Imm(0xE5), x, t)
 	VPOR(t, x, x)
+
 	out := GP32()
 	VMOVD(x, out)
+
 	return out
 }

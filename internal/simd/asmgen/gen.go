@@ -7,11 +7,12 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/reg"     //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/reg"     //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
 
+// main generates the amd64 SIMD kernels for the internal/simd package.
 func main() {
 	// No Package(...) call: kernel signatures use only built-in types, and
 	// loading the target package would fail before stubs are generated.
@@ -22,18 +23,21 @@ func main() {
 	consts := genDecodeConsts()
 	alphaConsts := genAlphaConsts()
 	signedAlphaConsts := genSignedAlphaConsts()
+
 	genMiscConsts()
+
 	mipmapConsts := genMipmapConsts()
 	bc7Consts := genBC7Consts()
-	genDecodeBC1Row(consts)
-	genDecodeBC2Row(consts)
-	genDecodeBC3Row(consts, alphaConsts)
+
+	genDecodeBC1Row(&consts)
+	genDecodeBC2Row(&consts)
+	genDecodeBC3Row(&consts, alphaConsts)
 	genDecodeBC4Row(alphaConsts)
 	genDecodeBC5Row(alphaConsts)
 	genDecodeBC4SRow(signedAlphaConsts)
 	genDecodeBC5SRow(signedAlphaConsts)
 
-	genPackBC1Indices(consts)
+	genPackBC1Indices(&consts)
 	genScoreBC1Palette()
 	genBC7Mode6Indices(bc7Consts)
 	genBC7SubsetEval()
@@ -42,11 +46,12 @@ func main() {
 	genBC6HFindIndices2Sub(bc7Consts)
 
 	alphaShifts := genAlphaIdxShifts()
+
 	genAlphaBlockError(alphaConsts)
 	genBestAlphaIndices(alphaConsts, alphaShifts)
 	genLSQColorAccumulate()
 	genLSQAlphaAccumulate(alphaConsts)
-	genDownscaleNRGBARow2x(mipmapConsts)
+	genDownscaleNRGBARow2x(&mipmapConsts)
 
 	Generate()
 }
@@ -72,6 +77,7 @@ func genFindMinMax() {
 	// Row 0 is reused as the max accumulator (PMAXUB destroys its dest).
 	minV := XMM()
 	MOVOU(rows[0], minV)
+
 	maxV := rows[0]
 	for _, r := range rows[1:] {
 		PMINUB(r, minV)
@@ -94,6 +100,7 @@ func genFindMinMax() {
 	// domain: a plan9 "MOVD xmm, reg64" assembles as a 64-bit move and would
 	// leak reduction garbage from dword1, so no scalar 32-bit extracts here.
 	PUNPCKLLQ(maxV, minV)
+
 	out := GP64()
 	MOVQ(minV, out)
 

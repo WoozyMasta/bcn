@@ -5,9 +5,9 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/reg"     //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/reg"     //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
 
 // packParams layout (*[20]int32 passed from Go):
@@ -27,7 +27,7 @@ const (
 // genPackBC1Indices emits the AVX2 kernel assigning the best palette index
 // to each of 16 pixels under the fixed-point weighted SSE metric and packing
 // the 2-bit indices into a uint32 (same bit layout as the Go encoder).
-func genPackBC1Indices(c decodeConsts) {
+func genPackBC1Indices(c *decodeConsts) {
 	TEXT("PackBC1IndicesAVX2", NOSPLIT, "func(block *[64]byte, params *[20]int32) uint32")
 	Pragma("noescape")
 	Doc(
@@ -43,17 +43,22 @@ func genPackBC1Indices(c decodeConsts) {
 	// Lane constants derived without memory loads.
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	maskFF := YMM()
 	VPSRLD(Imm(24), ones, maskFF)
+
 	one := YMM()
 	VPSRLD(Imm(31), ones, one)
+
 	three := YMM()
 	VPSRLD(Imm(30), ones, three)
 
 	wr := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: ppWeights}, wr)
+
 	wg := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: ppWeights + 4}, wg)
+
 	wb := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: ppWeights + 8}, wb)
 
@@ -87,14 +92,18 @@ func genPackBC1Indices(c decodeConsts) {
 	half := func(disp int, shifts Mem) VecVirtual {
 		px := YMM()
 		VMOVDQU(Mem{Base: block, Disp: disp}, px)
+
 		r := YMM()
 		VPAND(maskFF, px, r)
+
 		g := YMM()
 		VPSRLD(Imm(8), px, g)
 		VPAND(maskFF, g, g)
+
 		b := YMM()
 		VPSRLD(Imm(16), px, b)
 		VPAND(maskFF, b, b)
+
 		a := YMM()
 		VPSRLD(Imm(24), px, a)
 
@@ -110,6 +119,7 @@ func genPackBC1Indices(c decodeConsts) {
 		}
 
 		update(entryErr(1, r, g, b), one)
+
 		two := YMM()
 		VPSLLD(Imm(1), one, two)
 		update(entryErr(2, r, g, b), two)
@@ -127,6 +137,7 @@ func genPackBC1Indices(c decodeConsts) {
 		VPBLENDVB(thr, three, bestIdx, bestIdx)
 
 		VPSLLVD(shifts, bestIdx, bestIdx)
+
 		return bestIdx
 	}
 

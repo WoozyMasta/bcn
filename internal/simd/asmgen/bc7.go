@@ -5,9 +5,9 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/reg"     //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/reg"     //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
 
 const (
@@ -21,6 +21,42 @@ const (
 	bc7PalA = 192
 )
 
+// BC7 subset-eval param block (*[34]int32 passed from Go):
+//
+//	0..7   palette R per entry (8 entries, padded with entry 0)
+//	8..15  palette G per entry
+//	16..23 palette B per entry
+//	24..31 beta numerator per entry (the BC7 weight table value)
+//	32     interpolation denominator d (always 64)
+//	33     target subset id (0..2)
+const (
+	bc7SubPalR   = 0
+	bc7SubPalG   = 32
+	bc7SubPalB   = 64
+	bc7SubBeta   = 96
+	bc7SubD      = 128
+	bc7SubSubset = 132
+)
+
+// BC7 mode 7 subset-eval param block (*[22]int32 passed from Go):
+//
+//	0..3   palette R per entry (4 entries)
+//	4..7   palette G per entry
+//	8..11  palette B per entry
+//	12..15 palette A per entry
+//	16..19 beta numerator per entry (the BC7 weight2 table)
+//	20     interpolation denominator d (always 64)
+//	21     target subset id (0 or 1)
+const (
+	bc7M7PalR   = 0
+	bc7M7PalG   = 16
+	bc7M7PalB   = 32
+	bc7M7PalA   = 48
+	bc7M7Beta   = 64
+	bc7M7D      = 80
+	bc7M7Subset = 84
+)
+
 // bc7Consts holds shared read-only vectors used by BC7 assembly kernels.
 type bc7Consts struct {
 	// indices maps palette entry number to a broadcastable int32 lane value.
@@ -30,11 +66,40 @@ type bc7Consts struct {
 // genBC7Consts emits shared BC7 read-only constants.
 func genBC7Consts() bc7Consts {
 	indices := GLOBL("bc7IndexConsts", RODATA|NOPTR)
+
 	for i := range 16 {
 		DATA(i*4, U32(uint32(i))) // #nosec G115 // i is in [0,15].
 	}
 
 	return bc7Consts{indices: indices}
+}
+
+// emitBC7EntryError emits per-pixel squared error against one RGBA palette entry.
+func emitBC7EntryError(
+	params Register,
+	entry int,
+	channels [4]VecVirtual,
+	paletteOffsets [4]int,
+) VecVirtual {
+	err := YMM()
+	t := YMM()
+
+	for i, channel := range channels {
+		VPBROADCASTD(Mem{Base: params, Disp: paletteOffsets[i] + entry*4}, t)
+
+		if i == 0 {
+			VPSUBD(t, channel, err)
+			VPMULLD(err, err, err)
+
+			continue
+		}
+
+		VPSUBD(t, channel, t)
+		VPMULLD(t, t, t)
+		VPADDD(t, err, err)
+	}
+
+	return err
 }
 
 // genBC7Mode6Indices emits the AVX2 nearest-palette kernel for BC7 mode 6.
@@ -49,38 +114,18 @@ func genBC7Mode6Indices(c bc7Consts) {
 	block := Load(Param("block"), GP64())
 	params := Load(Param("params"), GP64())
 	idxOut := Load(Param("idx"), GP64())
+	paletteOffsets := [4]int{bc7PalR, bc7PalG, bc7PalB, bc7PalA}
 
 	// Common lane constants. maskFF extracts one byte channel after shifting;
 	// zero is kept for cheap vector initialization and tie-preserving index zero.
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	maskFF := YMM()
 	VPSRLD(Imm(24), ones, maskFF)
+
 	zero := YMM()
 	VPXOR(zero, zero, zero)
-
-	// entryErr returns per-pixel RGBA squared error against one palette entry.
-	// All channels are already expanded to int32 lanes, matching bc7SSE exactly.
-	entryErr := func(e int, r, g, b, a VecVirtual) VecVirtual {
-		err := YMM()
-		t := YMM()
-		VPBROADCASTD(Mem{Base: params, Disp: bc7PalR + e*4}, t)
-		VPSUBD(t, r, err)
-		VPMULLD(err, err, err)
-		VPBROADCASTD(Mem{Base: params, Disp: bc7PalG + e*4}, t)
-		VPSUBD(t, g, t)
-		VPMULLD(t, t, t)
-		VPADDD(t, err, err)
-		VPBROADCASTD(Mem{Base: params, Disp: bc7PalB + e*4}, t)
-		VPSUBD(t, b, t)
-		VPMULLD(t, t, t)
-		VPADDD(t, err, err)
-		VPBROADCASTD(Mem{Base: params, Disp: bc7PalA + e*4}, t)
-		VPSUBD(t, a, t)
-		VPMULLD(t, t, t)
-		VPADDD(t, err, err)
-		return err
-	}
 
 	total := YMM()
 	VPXOR(total, total, total)
@@ -92,27 +137,33 @@ func genBC7Mode6Indices(c bc7Consts) {
 		// int32 R/G/B/A lanes: bits 0..7, 8..15, 16..23, and 24..31.
 		px := YMM()
 		VMOVDQU(Mem{Base: block, Disp: disp}, px)
+
 		r := YMM()
 		VPAND(maskFF, px, r)
+
 		g := YMM()
 		VPSRLD(Imm(8), px, g)
 		VPAND(maskFF, g, g)
+
 		b := YMM()
 		VPSRLD(Imm(16), px, b)
 		VPAND(maskFF, b, b)
+
 		a := YMM()
 		VPSRLD(Imm(24), px, a)
 
+		channels := [4]VecVirtual{r, g, b, a}
+
 		// Palette entry 0 seeds the argmin. Later updates use strict
 		// less-than masks, so ties keep the lower index like the Go loop.
-		best := entryErr(0, r, g, b, a)
+		best := emitBC7EntryError(params, 0, channels, paletteOffsets)
 		bestIdx := YMM()
 		VPXOR(bestIdx, bestIdx, bestIdx)
 
 		// Walk the remaining 15 palette entries, replacing both the current
 		// error and the current index only for lanes with a strictly lower SSE.
 		for e := 1; e < 16; e++ {
-			err := entryErr(e, r, g, b, a)
+			err := emitBC7EntryError(params, e, channels, paletteOffsets)
 			mask := YMM()
 			VPCMPGTD(err, best, mask)
 			VPBLENDVB(mask, err, best, best)
@@ -139,23 +190,6 @@ func genBC7Mode6Indices(c bc7Consts) {
 	RET()
 }
 
-// BC7 subset-eval param block (*[34]int32 passed from Go):
-//
-//	0..7   palette R per entry (8 entries, padded with entry 0)
-//	8..15  palette G per entry
-//	16..23 palette B per entry
-//	24..31 beta numerator per entry (the BC7 weight table value)
-//	32     interpolation denominator d (always 64)
-//	33     target subset id (0..2)
-const (
-	bc7SubPalR   = 0
-	bc7SubPalG   = 32
-	bc7SubPalB   = 64
-	bc7SubBeta   = 96
-	bc7SubD      = 128
-	bc7SubSubset = 132
-)
-
 // genBC7SubsetEval emits the AVX2 kernel shared by the BC7 partition modes:
 // for the texels of one subset it finds the nearest of up to 8 RGB palette entries and
 // accumulates both the least-squares normal-equation sums
@@ -179,17 +213,22 @@ func genBC7SubsetEval() {
 	// Lane constants derived without memory loads.
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	maskFF := YMM()
 	VPSRLD(Imm(24), ones, maskFF)
+
 	one := YMM()
 	VPSRLD(Imm(31), ones, one)
+
 	three := YMM()
 	VPSRLD(Imm(30), ones, three)
+
 	zero := YMM()
 	VPXOR(zero, zero, zero)
 
 	dv := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: bc7SubD}, dv)
+
 	subv := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: bc7SubSubset}, subv)
 
@@ -209,6 +248,7 @@ func genBC7SubsetEval() {
 		VPSUBD(t, b, t)
 		VPMULLD(t, t, t)
 		VPADDD(t, err, err)
+
 		return err
 	}
 
@@ -216,16 +256,20 @@ func genBC7SubsetEval() {
 	store := func(slot int, v VecVirtual, add bool) {
 		gp := horizontalAddYMM(v)
 		dst := Mem{Base: out, Disp: slot * 4}
+
 		if add {
 			ADDL(gp, dst)
+
 			return
 		}
+
 		MOVL(gp, dst)
 	}
 	mul := func(x, y VecVirtual) VecVirtual {
 		v := YMM()
 		VMOVDQU(x, v)
 		VPMULLD(y, v, v)
+
 		return v
 	}
 
@@ -233,11 +277,14 @@ func genBC7SubsetEval() {
 	processHalf := func(blockDisp, partDisp int, add bool) {
 		px := YMM()
 		VMOVDQU(Mem{Base: block, Disp: blockDisp}, px)
+
 		r := YMM()
 		VPAND(maskFF, px, r)
+
 		g := YMM()
 		VPSRLD(Imm(8), px, g)
 		VPAND(maskFF, g, g)
+
 		b := YMM()
 		VPSRLD(Imm(16), px, b)
 		VPAND(maskFF, b, b)
@@ -248,14 +295,17 @@ func genBC7SubsetEval() {
 		best := entryErr(0, r, g, b)
 		idx := YMM()
 		VPXOR(idx, idx, idx)
+
 		cur := YMM()
 		VMOVDQU(one, cur)
+
 		for e := 1; e < 8; e++ {
 			err := entryErr(e, r, g, b)
 			m := YMM()
 			VPCMPGTD(err, best, m)
 			VPBLENDVB(m, err, best, best)
 			VPBLENDVB(m, cur, idx, idx)
+
 			if e < 7 {
 				VPADDD(one, cur, cur)
 			}
@@ -265,18 +315,23 @@ func genBC7SubsetEval() {
 		// Entry 0 maps to beta 0, so only entries 1..7 need an explicit equality blend.
 		beta := YMM()
 		VPXOR(beta, beta, beta)
+
 		cur2 := YMM()
 		VMOVDQU(one, cur2)
+
 		for e := 1; e < 8; e++ {
 			ev := YMM()
 			VPBROADCASTD(Mem{Base: params, Disp: bc7SubBeta + e*4}, ev)
+
 			cmp := YMM()
 			VPCMPEQD(cur2, idx, cmp)
 			VPBLENDVB(cmp, ev, beta, beta)
+
 			if e < 7 {
 				VPADDD(one, cur2, cur2)
 			}
 		}
+
 		alpha := YMM()
 		VPSUBD(beta, dv, alpha)
 
@@ -286,10 +341,12 @@ func genBC7SubsetEval() {
 		pm := YMM()
 		VPMOVZXBD(Mem{Base: part, Disp: partDisp}, pm)
 		VPAND(three, pm, pm)
+
 		valid := YMM()
 		VPCMPEQD(subv, pm, valid)
 		VPBLENDVB(valid, alpha, zero, alpha)
 		VPBLENDVB(valid, beta, zero, beta)
+
 		errMasked := YMM()
 		VPBLENDVB(valid, best, zero, errMasked)
 
@@ -312,25 +369,6 @@ func genBC7SubsetEval() {
 	RET()
 }
 
-// BC7 mode 7 subset-eval param block (*[22]int32 passed from Go):
-//
-//	0..3   palette R per entry (4 entries)
-//	4..7   palette G per entry
-//	8..11  palette B per entry
-//	12..15 palette A per entry
-//	16..19 beta numerator per entry (the BC7 weight2 table)
-//	20     interpolation denominator d (always 64)
-//	21     target subset id (0 or 1)
-const (
-	bc7M7PalR   = 0
-	bc7M7PalG   = 16
-	bc7M7PalB   = 32
-	bc7M7PalA   = 48
-	bc7M7Beta   = 64
-	bc7M7D      = 80
-	bc7M7Subset = 84
-)
-
 // genBC7Mode7SubsetEval emits the RGBA counterpart of BC7SubsetEvalAVX2 for two-subset mode 7:
 // for the texels of one subset it finds the nearest of 4 RGBA palette entries
 // and accumulates the full RGBA least-squares sums plus the total error in one pass.
@@ -348,88 +386,84 @@ func genBC7Mode7SubsetEval() {
 	part := Load(Param("part"), GP64())
 	params := Load(Param("params"), GP64())
 	out := Load(Param("out"), GP64())
+	paletteOffsets := [4]int{bc7M7PalR, bc7M7PalG, bc7M7PalB, bc7M7PalA}
 
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	maskFF := YMM()
 	VPSRLD(Imm(24), ones, maskFF)
+
 	one := YMM()
 	VPSRLD(Imm(31), ones, one)
+
 	three := YMM()
 	VPSRLD(Imm(30), ones, three)
+
 	zero := YMM()
 	VPXOR(zero, zero, zero)
 
 	dv := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: bc7M7D}, dv)
+
 	subv := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: bc7M7Subset}, subv)
-
-	// entryErr returns the per-lane RGBA squared distance to one entry,
-	// matching the scalar bc7SSE metric used by mode 7.
-	entryErr := func(e int, r, g, b, a VecVirtual) VecVirtual {
-		err := YMM()
-		t := YMM()
-		VPBROADCASTD(Mem{Base: params, Disp: bc7M7PalR + e*4}, t)
-		VPSUBD(t, r, err)
-		VPMULLD(err, err, err)
-		VPBROADCASTD(Mem{Base: params, Disp: bc7M7PalG + e*4}, t)
-		VPSUBD(t, g, t)
-		VPMULLD(t, t, t)
-		VPADDD(t, err, err)
-		VPBROADCASTD(Mem{Base: params, Disp: bc7M7PalB + e*4}, t)
-		VPSUBD(t, b, t)
-		VPMULLD(t, t, t)
-		VPADDD(t, err, err)
-		VPBROADCASTD(Mem{Base: params, Disp: bc7M7PalA + e*4}, t)
-		VPSUBD(t, a, t)
-		VPMULLD(t, t, t)
-		VPADDD(t, err, err)
-		return err
-	}
 
 	store := func(slot int, v VecVirtual, add bool) {
 		gp := horizontalAddYMM(v)
 		dst := Mem{Base: out, Disp: slot * 4}
+
 		if add {
 			ADDL(gp, dst)
+
 			return
 		}
+
 		MOVL(gp, dst)
 	}
 	mul := func(x, y VecVirtual) VecVirtual {
 		v := YMM()
 		VMOVDQU(x, v)
 		VPMULLD(y, v, v)
+
 		return v
 	}
 
 	processHalf := func(blockDisp, partDisp int, add bool) {
 		px := YMM()
 		VMOVDQU(Mem{Base: block, Disp: blockDisp}, px)
+
 		r := YMM()
 		VPAND(maskFF, px, r)
+
 		g := YMM()
 		VPSRLD(Imm(8), px, g)
 		VPAND(maskFF, g, g)
+
 		b := YMM()
 		VPSRLD(Imm(16), px, b)
 		VPAND(maskFF, b, b)
+
 		a := YMM()
 		VPSRLD(Imm(24), px, a)
 
+		channels := [4]VecVirtual{r, g, b, a}
+
 		// Nearest of the 4 RGBA entries; strict less-than keeps the lower index.
-		best := entryErr(0, r, g, b, a)
+		best := emitBC7EntryError(params, 0, channels, paletteOffsets)
 		idx := YMM()
 		VPXOR(idx, idx, idx)
+
 		cur := YMM()
 		VMOVDQU(one, cur)
+
 		for e := 1; e < 4; e++ {
-			err := entryErr(e, r, g, b, a)
+			err := emitBC7EntryError(params, e, channels, paletteOffsets)
 			m := YMM()
 			VPCMPGTD(err, best, m)
 			VPBLENDVB(m, err, best, best)
 			VPBLENDVB(m, cur, idx, idx)
+
 			if e < 3 {
 				VPADDD(one, cur, cur)
 			}
@@ -438,18 +472,23 @@ func genBC7Mode7SubsetEval() {
 		// Index -> beta numerator (entry 0 maps to beta 0).
 		beta := YMM()
 		VPXOR(beta, beta, beta)
+
 		cur2 := YMM()
 		VMOVDQU(one, cur2)
+
 		for e := 1; e < 4; e++ {
 			ev := YMM()
 			VPBROADCASTD(Mem{Base: params, Disp: bc7M7Beta + e*4}, ev)
+
 			cmp := YMM()
 			VPCMPEQD(cur2, idx, cmp)
 			VPBLENDVB(cmp, ev, beta, beta)
+
 			if e < 3 {
 				VPADDD(one, cur2, cur2)
 			}
 		}
+
 		alpha := YMM()
 		VPSUBD(beta, dv, alpha)
 
@@ -457,10 +496,12 @@ func genBC7Mode7SubsetEval() {
 		pm := YMM()
 		VPMOVZXBD(Mem{Base: part, Disp: partDisp}, pm)
 		VPAND(three, pm, pm)
+
 		valid := YMM()
 		VPCMPEQD(subv, pm, valid)
 		VPBLENDVB(valid, alpha, zero, alpha)
 		VPBLENDVB(valid, beta, zero, beta)
+
 		errMasked := YMM()
 		VPBLENDVB(valid, best, zero, errMasked)
 

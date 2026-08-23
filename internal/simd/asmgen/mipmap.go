@@ -5,26 +5,31 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
 
+// mipmapConsts holds shared masks and the rounding bias for downscaling.
 type mipmapConsts struct {
-	evenMask Mem
-	oddMask  Mem
-	bias     Mem
+	evenMask Mem // selects even source pixels for each output pair.
+	oddMask  Mem // selects odd source pixels for each output pair.
+	bias     Mem // rounds 2x2 channel averages to the nearest integer.
 }
 
+// genMipmapConsts emits the masks and rounding bias for the downscale kernel.
 func genMipmapConsts() mipmapConsts {
 	evenMask := GLOBL("mipmapEvenPixelMask", RODATA|NOPTR)
+
 	DATA(0, U64(0x0b0a090803020100))
 	DATA(8, U64(0x8080808080808080))
 
 	oddMask := GLOBL("mipmapOddPixelMask", RODATA|NOPTR)
+
 	DATA(0, U64(0x0f0e0d0c07060504))
 	DATA(8, U64(0x8080808080808080))
 
 	bias := GLOBL("mipmapAvg4Bias", RODATA|NOPTR)
+
 	DATA(0, U64(0x0002000200020002))
 	DATA(8, U64(0x0002000200020002))
 
@@ -35,7 +40,7 @@ func genMipmapConsts() mipmapConsts {
 // It processes n output pixels, where n must be even
 // and source rows contain at least 2*n pixels.
 // Edges and tails stay in the Go caller.
-func genDownscaleNRGBARow2x(c mipmapConsts) {
+func genDownscaleNRGBARow2x(c *mipmapConsts) {
 	TEXT("DownscaleNRGBARow2xAVX2", NOSPLIT, "func(dst *byte, row0 *byte, row1 *byte, n int)")
 	Pragma("noescape")
 	Doc(
@@ -61,6 +66,7 @@ func genDownscaleNRGBARow2x(c mipmapConsts) {
 	evenMask := XMM()
 	oddMask := XMM()
 	bias := XMM()
+
 	VMOVDQU(c.evenMask, evenMask)
 	VMOVDQU(c.oddMask, oddMask)
 	VMOVDQU(c.bias, bias)
@@ -70,9 +76,11 @@ func genDownscaleNRGBARow2x(c mipmapConsts) {
 	VPXOR(zero, zero, zero)
 
 	Label("loop")
+
 	// Load 4 RGBA pixels from both source rows: enough for 2 output pixels.
 	top := XMM()
 	bottom := XMM()
+
 	VMOVDQU(Mem{Base: row0}, top)
 	VMOVDQU(Mem{Base: row1}, bottom)
 
@@ -83,6 +91,7 @@ func genDownscaleNRGBARow2x(c mipmapConsts) {
 	topOdd := XMM()
 	bottomEven := XMM()
 	bottomOdd := XMM()
+
 	VPSHUFB(evenMask, top, topEven)
 	VPSHUFB(oddMask, top, topOdd)
 	VPSHUFB(evenMask, bottom, bottomEven)
@@ -93,6 +102,7 @@ func genDownscaleNRGBARow2x(c mipmapConsts) {
 	// divide by 4, then pack back to RGBA8.
 	sum := XMM()
 	tmp := XMM()
+
 	VPUNPCKLBW(zero, topEven, sum)
 	VPUNPCKLBW(zero, topOdd, tmp)
 	VPADDW(tmp, sum, sum)

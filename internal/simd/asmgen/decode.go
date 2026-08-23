@@ -5,10 +5,13 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/reg"     //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/reg"     //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
+
+// grayMulConst is the BC4 gray replication constant global.
+var grayMulConst Mem
 
 // decodeConsts holds shared read-only vectors for the decode kernels.
 type decodeConsts struct {
@@ -19,16 +22,25 @@ type decodeConsts struct {
 // genDecodeConsts emits the shared constant globals.
 func genDecodeConsts() decodeConsts {
 	lo := GLOBL("decodeIdxShiftsLo", RODATA|NOPTR)
+
 	for i := range 8 {
 		DATA(i*4, U32(uint32(i*2))) // #nosec G115 // small loop constants.
 	}
 
 	hi := GLOBL("decodeIdxShiftsHi", RODATA|NOPTR)
+
 	for i := range 8 {
 		DATA(i*4, U32(uint32(16+i*2))) // #nosec G115 // small loop constants.
 	}
 
 	return decodeConsts{shiftsLo: lo, shiftsHi: hi}
+}
+
+// genMiscConsts emits small shared scalar constants.
+func genMiscConsts() {
+	grayMulConst = GLOBL("decodeGrayMul", RODATA|NOPTR)
+
+	DATA(0, U32(0x00010101))
 }
 
 // expand565RGB emits scalar code expanding a packed RGB565 word
@@ -71,6 +83,7 @@ func expand565(c GPVirtual) (packed, r8, g8, b8 GPVirtual) {
 	MOVL(g8, packed)
 	SHLL(Imm(8), packed)
 	ORL(r8, packed)
+
 	t := GP32()
 	MOVL(b8, t)
 	SHLL(Imm(16), t)
@@ -87,6 +100,7 @@ func interp3(a, b GPVirtual) GPVirtual {
 	LEAQ(Mem{Base: b.As64(), Index: a.As64(), Scale: 2, Disp: 1}, t.As64())
 	IMUL3Q(U32(683), t.As64(), t.As64())
 	SHRL(Imm(11), t)
+
 	return t
 }
 
@@ -97,13 +111,16 @@ func packRGB(r, g, b GPVirtual, alpha uint32) GPVirtual {
 	MOVL(g, p)
 	SHLL(Imm(8), p)
 	ORL(r, p)
+
 	t := GP32()
 	MOVL(b, t)
 	SHLL(Imm(16), t)
 	ORL(t, p)
+
 	if alpha != 0 {
 		ORL(U32(alpha<<24), p)
 	}
+
 	return p
 }
 
@@ -121,6 +138,7 @@ func emitBC1Palette(c0, c1 GPVirtual, opaque bool) VecVirtual {
 	// VEX VMOVD zeroes lanes 1..3 and the upper YMM half: entry 3 of the
 	// 3-color mode (transparent black) is in place from the start.
 	VMOVD(p0, pal.AsX())
+
 	p1, r1, g1, b1 := expand565(c1)
 	VPINSRD(Imm(1), p1, pal.AsX(), pal.AsX())
 
@@ -132,9 +150,11 @@ func emitBC1Palette(c0, c1 GPVirtual, opaque bool) VecVirtual {
 		ar := GP32()
 		LEAQ(Mem{Base: r0.As64(), Index: r1.As64(), Scale: 1}, ar.As64())
 		SHRL(Imm(1), ar)
+
 		ag := GP32()
 		LEAQ(Mem{Base: g0.As64(), Index: g1.As64(), Scale: 1}, ag.As64())
 		SHRL(Imm(1), ag)
+
 		ab := GP32()
 		LEAQ(Mem{Base: b0.As64(), Index: b1.As64(), Scale: 1}, ab.As64())
 		SHRL(Imm(1), ab)
@@ -143,16 +163,19 @@ func emitBC1Palette(c0, c1 GPVirtual, opaque bool) VecVirtual {
 	}
 
 	Label("mode4")
+
 	er2 := interp3(r0, r1)
 	er3 := interp3(r1, r0)
 	eg2 := interp3(g0, g1)
 	eg3 := interp3(g1, g0)
 	eb2 := interp3(b0, b1)
 	eb3 := interp3(b1, b0)
+
 	VPINSRD(Imm(2), packRGB(er2, eg2, eb2, 255), pal.AsX(), pal.AsX())
 	VPINSRD(Imm(3), packRGB(er3, eg3, eb3, 255), pal.AsX(), pal.AsX())
 
 	Label("merge")
+
 	return pal
 }
 
@@ -175,9 +198,11 @@ func genAlphaConsts() Mem {
 		{13108, 13108, 13108, 13108, 13108, 13108, 13108, 13108}, // mul5 (/5)
 	}
 	off := 0
+
 	for _, v := range vecs {
 		for _, w := range v {
 			DATA(off, U16(w))
+
 			off += 2
 		}
 	}
@@ -202,9 +227,11 @@ func genSignedAlphaConsts() Mem {
 		{129, 129, 129, 129, 129, 129, 129, 129},
 	}
 	off := 0
+
 	for _, v := range vecs {
 		for _, w := range v {
 			DATA(off, U32(w))
+
 			off += 4
 		}
 	}
@@ -220,6 +247,7 @@ func genSignedAlphaConsts() Mem {
 func emitAlphaPaletteWords(a0, a1 GPVirtual, ac Mem) VecVirtual {
 	base := GP64()
 	LEAQ(ac.Offset(64), base)
+
 	b7 := GP64()
 	LEAQ(ac, b7)
 	CMPL(a0, a1)
@@ -228,12 +256,14 @@ func emitAlphaPaletteWords(a0, a1 GPVirtual, ac Mem) VecVirtual {
 	xa0 := XMM()
 	VMOVD(a0, xa0)
 	VPBROADCASTW(xa0, xa0)
+
 	xa1 := XMM()
 	VMOVD(a1, xa1)
 	VPBROADCASTW(xa1, xa1)
 
 	t0 := XMM()
 	VPMULLW(Mem{Base: base}, xa0, t0)
+
 	t1 := XMM()
 	VPMULLW(Mem{Base: base, Disp: 16}, xa1, t1)
 	VPADDW(t1, t0, t0)
@@ -250,6 +280,7 @@ func emitAlphaPaletteWords(a0, a1 GPVirtual, ac Mem) VecVirtual {
 func emitAlphaBytes(src Register, disp int, ac Mem) VecVirtual {
 	a0 := GP32()
 	MOVBLZX(Mem{Base: src, Disp: disp}, a0)
+
 	a1 := GP32()
 	MOVBLZX(Mem{Base: src, Disp: disp + 1}, a1)
 
@@ -259,6 +290,7 @@ func emitAlphaBytes(src Register, disp int, ac Mem) VecVirtual {
 
 	vlo := GP64()
 	MOVL(Mem{Base: src, Disp: disp + 2}, vlo.As32())
+
 	vhi := GP64()
 	MOVWLZX(Mem{Base: src, Disp: disp + 6}, vhi.As32())
 	SHLQ(Imm(32), vhi)
@@ -266,15 +298,18 @@ func emitAlphaBytes(src Register, disp int, ac Mem) VecVirtual {
 
 	pdepMask := GP64()
 	MOVQ(Imm(0x0707070707070707), pdepMask)
+
 	loIdx := GP64()
 	PDEPQ(pdepMask, vlo, loIdx)
 	SHRQ(Imm(24), vlo)
+
 	hiIdx := GP64()
 	PDEPQ(pdepMask, vlo, hiIdx)
 
 	idx := XMM()
 	VMOVQ(loIdx, idx)
 	VPINSRQ(Imm(1), hiIdx, idx, idx)
+
 	out := XMM()
 	VPSHUFB(idx, apal, out)
 
@@ -297,6 +332,7 @@ func emitSignedEndpointNorm(src Register, disp int) GPVirtual {
 	SARL(Imm(31), mask)
 	NOTL(mask)
 	ANDL(mask, v)
+
 	return v
 }
 
@@ -310,6 +346,7 @@ func emitSignedAlphaBytes(src Register, disp int, sac Mem) VecVirtual {
 
 	base := GP64()
 	LEAQ(sac.Offset(96), base)
+
 	b7 := GP64()
 	LEAQ(sac, b7)
 	CMPL(a0, a1)
@@ -317,15 +354,19 @@ func emitSignedAlphaBytes(src Register, disp int, sac Mem) VecVirtual {
 
 	x0 := XMM()
 	VMOVD(a0, x0)
+
 	v0 := YMM()
 	VPBROADCASTD(x0, v0)
+
 	x1 := XMM()
 	VMOVD(a1, x1)
+
 	v1 := YMM()
 	VPBROADCASTD(x1, v1)
 
 	pal := YMM()
 	VPMULLD(Mem{Base: base}, v0, pal)
+
 	t := YMM()
 	VPMULLD(Mem{Base: base, Disp: 32}, v1, t)
 	VPADDD(t, pal, pal)
@@ -341,13 +382,16 @@ func emitSignedAlphaBytes(src Register, disp int, sac Mem) VecVirtual {
 
 	hi := XMM()
 	VEXTRACTI128(Imm(1), pal, hi)
+
 	words := XMM()
 	VPACKUSDW(hi, pal.AsX(), words)
+
 	alpha := XMM()
 	VPACKUSWB(words, words, alpha)
 
 	vlo := GP64()
 	MOVL(Mem{Base: src, Disp: disp + 2}, vlo.As32())
+
 	vhi := GP64()
 	MOVWLZX(Mem{Base: src, Disp: disp + 6}, vhi.As32())
 	SHLQ(Imm(32), vhi)
@@ -355,15 +399,18 @@ func emitSignedAlphaBytes(src Register, disp int, sac Mem) VecVirtual {
 
 	pdepMask := GP64()
 	MOVQ(Imm(0x0707070707070707), pdepMask)
+
 	loIdx := GP64()
 	PDEPQ(pdepMask, vlo, loIdx)
 	SHRQ(Imm(24), vlo)
+
 	hiIdx := GP64()
 	PDEPQ(pdepMask, vlo, hiIdx)
 
 	idx := XMM()
 	VMOVQ(loIdx, idx)
 	VPINSRQ(Imm(1), hiIdx, idx, idx)
+
 	out := XMM()
 	VPSHUFB(idx, alpha, out)
 
@@ -375,6 +422,7 @@ func emitSignedAlphaBytes(src Register, disp int, sac Mem) VecVirtual {
 func emitStore4Rows(px0, px1 VecVirtual, dst, stride Register) {
 	VMOVDQU(px0.AsX(), Mem{Base: dst})
 	VEXTRACTI128(Imm(1), px0, Mem{Base: dst, Index: stride, Scale: 1})
+
 	row2 := GP64()
 	LEAQ(Mem{Base: dst, Index: stride, Scale: 2}, row2)
 	VMOVDQU(px1.AsX(), Mem{Base: row2})
@@ -382,7 +430,7 @@ func emitStore4Rows(px0, px1 VecVirtual, dst, stride Register) {
 }
 
 // genDecodeBC3Row emits the AVX2+BMI2 kernel decoding n interior BC3 blocks.
-func genDecodeBC3Row(c decodeConsts, ac Mem) {
+func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 	TEXT("DecodeBC3RowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
 	Pragma("noescape")
 	Doc(
@@ -397,11 +445,14 @@ func genDecodeBC3Row(c decodeConsts, ac Mem) {
 
 	shiftsLo := YMM()
 	shiftsHi := YMM()
+
 	VMOVDQU(c.shiftsLo, shiftsLo)
 	VMOVDQU(c.shiftsHi, shiftsHi)
+
 	mask3 := YMM()
 	VPCMPEQD(mask3, mask3, mask3)
 	VPSRLD(Imm(30), mask3, mask3)
+
 	maskRGB := YMM()
 	VPCMPEQD(maskRGB, maskRGB, maskRGB)
 	VPSRLD(Imm(8), maskRGB, maskRGB)
@@ -412,21 +463,26 @@ func genDecodeBC3Row(c decodeConsts, ac Mem) {
 
 	c0 := GP32()
 	MOVWLZX(Mem{Base: src, Disp: 8}, c0)
+
 	c1 := GP32()
 	MOVWLZX(Mem{Base: src, Disp: 10}, c1)
+
 	pal := emitBC1Palette(c0, c1, true)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 12}, yIdx)
+
 	i0 := YMM()
 	VPSRLVD(shiftsLo, yIdx, i0)
 	VPAND(mask3, i0, i0)
+
 	i1 := YMM()
 	VPSRLVD(shiftsHi, yIdx, i1)
 	VPAND(mask3, i1, i1)
 
 	px0 := YMM()
 	VPERMD(pal, i0, px0)
+
 	px1 := YMM()
 	VPERMD(pal, i1, px1)
 	VPAND(maskRGB, px0, px0)
@@ -436,6 +492,7 @@ func genDecodeBC3Row(c decodeConsts, ac Mem) {
 	VPMOVZXBD(alpha16, ad)
 	VPSLLD(Imm(24), ad, ad)
 	VPOR(ad, px0, px0)
+
 	ahi := XMM()
 	VPSRLDQ(Imm(8), alpha16, ahi)
 	VPMOVZXBD(ahi, ad)
@@ -463,17 +520,20 @@ func emitBC2Nibbles(src Register) VecVirtual {
 
 	vlo := GP64()
 	MOVL(Mem{Base: src}, vlo.As32())
+
 	loN := GP64()
 	PDEPQ(mask, vlo, loN)
 
 	vhi := GP64()
 	MOVL(Mem{Base: src, Disp: 4}, vhi.As32())
+
 	hiN := GP64()
 	PDEPQ(mask, vhi, hiN)
 
 	out := XMM()
 	VMOVQ(loN, out)
 	VPINSRQ(Imm(1), hiN, out, out)
+
 	return out
 }
 
@@ -482,6 +542,7 @@ func emitBC2Nibbles(src Register) VecVirtual {
 func emitBC2AlphaInto(nib VecVirtual, px VecVirtual) {
 	ad := YMM()
 	VPMOVZXBD(nib, ad)
+
 	// value * 17 = (value << 4) + value, exact for nibbles (max 255).
 	t := YMM()
 	VPSLLD(Imm(4), ad, t)
@@ -492,7 +553,7 @@ func emitBC2AlphaInto(nib VecVirtual, px VecVirtual) {
 
 // genDecodeBC2Row emits the AVX2+BMI2 kernel decoding n interior BC2 blocks.
 // Color decoding mirrors BC1; alpha is the explicit 4-bit field expanded *17.
-func genDecodeBC2Row(c decodeConsts) {
+func genDecodeBC2Row(c *decodeConsts) {
 	TEXT("DecodeBC2RowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
 	Pragma("noescape")
 	Doc(
@@ -507,11 +568,14 @@ func genDecodeBC2Row(c decodeConsts) {
 
 	shiftsLo := YMM()
 	shiftsHi := YMM()
+
 	VMOVDQU(c.shiftsLo, shiftsLo)
 	VMOVDQU(c.shiftsHi, shiftsHi)
+
 	mask3 := YMM()
 	VPCMPEQD(mask3, mask3, mask3)
 	VPSRLD(Imm(30), mask3, mask3)
+
 	maskRGB := YMM()
 	VPCMPEQD(maskRGB, maskRGB, maskRGB)
 	VPSRLD(Imm(8), maskRGB, maskRGB)
@@ -522,27 +586,33 @@ func genDecodeBC2Row(c decodeConsts) {
 
 	c0 := GP32()
 	MOVWLZX(Mem{Base: src, Disp: 8}, c0)
+
 	c1 := GP32()
 	MOVWLZX(Mem{Base: src, Disp: 10}, c1)
+
 	pal := emitBC1Palette(c0, c1, true)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 12}, yIdx)
+
 	i0 := YMM()
 	VPSRLVD(shiftsLo, yIdx, i0)
 	VPAND(mask3, i0, i0)
+
 	i1 := YMM()
 	VPSRLVD(shiftsHi, yIdx, i1)
 	VPAND(mask3, i1, i1)
 
 	px0 := YMM()
 	VPERMD(pal, i0, px0)
+
 	px1 := YMM()
 	VPERMD(pal, i1, px1)
 	VPAND(maskRGB, px0, px0)
 	VPAND(maskRGB, px1, px1)
 
 	emitBC2AlphaInto(nib, px0)
+
 	nibHi := XMM()
 	VPSRLDQ(Imm(8), nib, nibHi)
 	emitBC2AlphaInto(nibHi, px1)
@@ -561,12 +631,45 @@ func genDecodeBC2Row(c decodeConsts) {
 // genDecodeBC4Row emits the AVX2+BMI2 kernel decoding n interior BC4 blocks
 // into gray RGBA pixels.
 func genDecodeBC4Row(ac Mem) {
-	TEXT("DecodeBC4RowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
-	Pragma("noescape")
-	Doc(
+	genDecodeBC4RowWithAlpha(
+		"DecodeBC4RowAVX2",
 		"DecodeBC4RowAVX2 decodes n consecutive interior BC4 blocks (8 bytes each)",
-		"into dst as 4 gray NRGBA rows spaced stride bytes apart. Requires BMI2.",
+		ac,
+		emitAlphaBytes,
 	)
+}
+
+// genDecodeBC5Row emits the AVX2+BMI2 kernel decoding n interior BC5 blocks
+// (R and G channels from two alpha payloads, B=0, A=255).
+func genDecodeBC5Row(ac Mem) {
+	genDecodeBC5RowWithAlpha(
+		"DecodeBC5RowAVX2",
+		"DecodeBC5RowAVX2 decodes n consecutive interior BC5 blocks (16 bytes each)",
+		ac,
+		emitAlphaBytes,
+	)
+}
+
+// genDecodeBC4SRow emits the AVX2+BMI2 kernel decoding signed BC4 blocks.
+func genDecodeBC4SRow(sac Mem) {
+	genDecodeBC4RowWithAlpha(
+		"DecodeBC4SRowAVX2",
+		"DecodeBC4SRowAVX2 decodes n consecutive interior signed BC4 blocks (8 bytes each)",
+		sac,
+		emitSignedAlphaBytes,
+	)
+}
+
+// genDecodeBC4RowWithAlpha emits a BC4 row kernel using the selected alpha expander.
+func genDecodeBC4RowWithAlpha(
+	name string,
+	description string,
+	ac Mem,
+	expandAlpha func(Register, int, Mem) VecVirtual,
+) {
+	TEXT(name, NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
+	Pragma("noescape")
+	Doc(description, "into dst as 4 gray NRGBA rows spaced stride bytes apart. Requires BMI2.")
 
 	dst := Load(Param("dst"), GP64())
 	src := Load(Param("src"), GP64())
@@ -576,20 +679,23 @@ func genDecodeBC4Row(ac Mem) {
 	// 0x00010101 replicates a byte over the low three dword bytes.
 	gray := YMM()
 	VPBROADCASTD(grayMulConst, gray)
+
 	alphaFF := YMM()
 	VPCMPEQD(alphaFF, alphaFF, alphaFF)
 	VPSLLD(Imm(24), alphaFF, alphaFF)
 
 	Label("loop")
 
-	alpha16 := emitAlphaBytes(src, 0, ac)
+	alpha16 := expandAlpha(src, 0, ac)
 
 	px0 := YMM()
 	VPMOVZXBD(alpha16, px0)
 	VPMULLD(gray, px0, px0)
 	VPOR(alphaFF, px0, px0)
+
 	ahi := XMM()
 	VPSRLDQ(Imm(8), alpha16, ahi)
+
 	px1 := YMM()
 	VPMOVZXBD(ahi, px1)
 	VPMULLD(gray, px1, px1)
@@ -597,97 +703,6 @@ func genDecodeBC4Row(ac Mem) {
 
 	emitStore4Rows(px0, px1, dst, stride)
 
-	ADDQ(Imm(8), src)
-	ADDQ(Imm(16), dst)
-	DECQ(n)
-	JNZ(LabelRef("loop"))
-
-	VZEROUPPER()
-	RET()
-}
-
-// genDecodeBC5Row emits the AVX2+BMI2 kernel decoding n interior BC5 blocks
-// (R and G channels from two alpha payloads, B=0, A=255).
-func genDecodeBC5Row(ac Mem) {
-	TEXT("DecodeBC5RowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
-	Pragma("noescape")
-	Doc(
-		"DecodeBC5RowAVX2 decodes n consecutive interior BC5 blocks (16 bytes each)",
-		"into dst as 4 NRGBA rows (R, G, 0, 255) spaced stride bytes apart. Requires BMI2.",
-	)
-
-	dst := Load(Param("dst"), GP64())
-	src := Load(Param("src"), GP64())
-	n := Load(Param("n"), GP64())
-	stride := Load(Param("stride"), GP64())
-
-	alphaFF := YMM()
-	VPCMPEQD(alphaFF, alphaFF, alphaFF)
-	VPSLLD(Imm(24), alphaFF, alphaFF)
-
-	Label("loop")
-
-	r16 := emitAlphaBytes(src, 0, ac)
-	g16 := emitAlphaBytes(src, 8, ac)
-
-	// Interleave R and G into 16-bit r|g<<8 pairs, widen to dwords, add alpha.
-	w0 := XMM()
-	VPUNPCKLBW(g16, r16, w0)
-	px0 := YMM()
-	VPMOVZXWD(w0, px0)
-	VPOR(alphaFF, px0, px0)
-	w1 := XMM()
-	VPUNPCKHBW(g16, r16, w1)
-	px1 := YMM()
-	VPMOVZXWD(w1, px1)
-	VPOR(alphaFF, px1, px1)
-
-	emitStore4Rows(px0, px1, dst, stride)
-
-	ADDQ(Imm(16), src)
-	ADDQ(Imm(16), dst)
-	DECQ(n)
-	JNZ(LabelRef("loop"))
-
-	VZEROUPPER()
-	RET()
-}
-
-// genDecodeBC4SRow emits the AVX2+BMI2 kernel decoding signed BC4 blocks.
-func genDecodeBC4SRow(sac Mem) {
-	TEXT("DecodeBC4SRowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
-	Pragma("noescape")
-	Doc(
-		"DecodeBC4SRowAVX2 decodes n consecutive interior signed BC4 blocks (8 bytes each)",
-		"into dst as 4 gray NRGBA rows spaced stride bytes apart. Requires BMI2.",
-	)
-
-	dst := Load(Param("dst"), GP64())
-	src := Load(Param("src"), GP64())
-	n := Load(Param("n"), GP64())
-	stride := Load(Param("stride"), GP64())
-
-	gray := YMM()
-	VPBROADCASTD(grayMulConst, gray)
-	alphaFF := YMM()
-	VPCMPEQD(alphaFF, alphaFF, alphaFF)
-	VPSLLD(Imm(24), alphaFF, alphaFF)
-
-	Label("loop")
-
-	alpha16 := emitSignedAlphaBytes(src, 0, sac)
-	px0 := YMM()
-	VPMOVZXBD(alpha16, px0)
-	VPMULLD(gray, px0, px0)
-	VPOR(alphaFF, px0, px0)
-	ahi := XMM()
-	VPSRLDQ(Imm(8), alpha16, ahi)
-	px1 := YMM()
-	VPMOVZXBD(ahi, px1)
-	VPMULLD(gray, px1, px1)
-	VPOR(alphaFF, px1, px1)
-
-	emitStore4Rows(px0, px1, dst, stride)
 	ADDQ(Imm(8), src)
 	ADDQ(Imm(16), dst)
 	DECQ(n)
@@ -699,12 +714,24 @@ func genDecodeBC4SRow(sac Mem) {
 
 // genDecodeBC5SRow emits the AVX2+BMI2 kernel decoding signed BC5 blocks.
 func genDecodeBC5SRow(sac Mem) {
-	TEXT("DecodeBC5SRowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
-	Pragma("noescape")
-	Doc(
+	genDecodeBC5RowWithAlpha(
+		"DecodeBC5SRowAVX2",
 		"DecodeBC5SRowAVX2 decodes n consecutive interior signed BC5 blocks (16 bytes each)",
-		"into dst as 4 NRGBA rows (R, G, 0, 255) spaced stride bytes apart. Requires BMI2.",
+		sac,
+		emitSignedAlphaBytes,
 	)
+}
+
+// genDecodeBC5RowWithAlpha emits a BC5 row kernel using the selected alpha expander.
+func genDecodeBC5RowWithAlpha(
+	name string,
+	description string,
+	ac Mem,
+	expandAlpha func(Register, int, Mem) VecVirtual,
+) {
+	TEXT(name, NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
+	Pragma("noescape")
+	Doc(description, "into dst as 4 NRGBA rows (R, G, 0, 255) spaced stride bytes apart. Requires BMI2.")
 
 	dst := Load(Param("dst"), GP64())
 	src := Load(Param("src"), GP64())
@@ -717,20 +744,26 @@ func genDecodeBC5SRow(sac Mem) {
 
 	Label("loop")
 
-	r16 := emitSignedAlphaBytes(src, 0, sac)
-	g16 := emitSignedAlphaBytes(src, 8, sac)
+	r16 := expandAlpha(src, 0, ac)
+	g16 := expandAlpha(src, 8, ac)
+
+	// Interleave R and G into 16-bit r|g<<8 pairs, widen to dwords, add alpha.
 	w0 := XMM()
 	VPUNPCKLBW(g16, r16, w0)
+
 	px0 := YMM()
 	VPMOVZXWD(w0, px0)
 	VPOR(alphaFF, px0, px0)
+
 	w1 := XMM()
 	VPUNPCKHBW(g16, r16, w1)
+
 	px1 := YMM()
 	VPMOVZXWD(w1, px1)
 	VPOR(alphaFF, px1, px1)
 
 	emitStore4Rows(px0, px1, dst, stride)
+
 	ADDQ(Imm(16), src)
 	ADDQ(Imm(16), dst)
 	DECQ(n)
@@ -740,18 +773,9 @@ func genDecodeBC5SRow(sac Mem) {
 	RET()
 }
 
-// grayMulConst is the BC4 gray replication constant global.
-var grayMulConst Mem
-
-// genMiscConsts emits small shared scalar constants.
-func genMiscConsts() {
-	grayMulConst = GLOBL("decodeGrayMul", RODATA|NOPTR)
-	DATA(0, U32(0x00010101))
-}
-
 // genDecodeBC1Row emits the AVX2 kernel decoding n consecutive interior
 // BC1 blocks straight into the destination image rows.
-func genDecodeBC1Row(c decodeConsts) {
+func genDecodeBC1Row(c *decodeConsts) {
 	TEXT("DecodeBC1RowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
 	Pragma("noescape")
 	Doc(
@@ -766,8 +790,10 @@ func genDecodeBC1Row(c decodeConsts) {
 
 	shiftsLo := YMM()
 	shiftsHi := YMM()
+
 	VMOVDQU(c.shiftsLo, shiftsLo)
 	VMOVDQU(c.shiftsHi, shiftsHi)
+
 	mask3 := YMM()
 	VPCMPEQD(mask3, mask3, mask3)
 	VPSRLD(Imm(30), mask3, mask3)
@@ -776,21 +802,26 @@ func genDecodeBC1Row(c decodeConsts) {
 
 	c0 := GP32()
 	MOVWLZX(Mem{Base: src}, c0)
+
 	c1 := GP32()
 	MOVWLZX(Mem{Base: src, Disp: 2}, c1)
+
 	pal := emitBC1Palette(c0, c1, false)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 4}, yIdx)
+
 	i0 := YMM()
 	VPSRLVD(shiftsLo, yIdx, i0)
 	VPAND(mask3, i0, i0)
+
 	i1 := YMM()
 	VPSRLVD(shiftsHi, yIdx, i1)
 	VPAND(mask3, i1, i1)
 
 	px0 := YMM()
 	VPERMD(pal, i0, px0)
+
 	px1 := YMM()
 	VPERMD(pal, i1, px1)
 

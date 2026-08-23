@@ -5,17 +5,21 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/reg"     //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/reg"     //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
 
 const (
-	lsqParamD    = 68
+	// lsqParamD is the byte offset of the interpolation denominator.
+	lsqParamD = 68
+	// lsqParamBeta is the byte offset of the four-entry beta numerator table.
 	lsqParamBeta = 72
 )
 
-// LSQ color params extend the PackBC1Indices param block:
+// genLSQColorAccumulate emits the AVX2 BC1 least-squares color accumulator.
+//
+// LSQ color params extend the PackBC1Indices parameter block:
 //
 //	17     interpolation denominator d
 //	18..21 beta numerator table for palette indices 0..3
@@ -35,14 +39,19 @@ func genLSQColorAccumulate() {
 	// and small broadcastable index values used by the argmin and beta lookup stages.
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	maskFF := YMM()
 	VPSRLD(Imm(24), ones, maskFF)
+
 	one := YMM()
 	VPSRLD(Imm(31), ones, one)
+
 	two := YMM()
 	VPSLLD(Imm(1), one, two)
+
 	three := YMM()
 	VPADDD(one, two, three)
+
 	zero := YMM()
 	VPXOR(zero, zero, zero)
 
@@ -50,8 +59,10 @@ func genLSQColorAccumulate() {
 	// The scalar path uses the same weighted SSE metric.
 	wr := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: ppWeights}, wr)
+
 	wg := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: ppWeights + 4}, wg)
+
 	wb := YMM()
 	VPBROADCASTD(Mem{Base: params, Disp: ppWeights + 8}, wb)
 
@@ -74,6 +85,7 @@ func genLSQColorAccumulate() {
 		VPMULLD(t, t, t)
 		VPMULLD(wb, t, t)
 		VPADDD(t, err, err)
+
 		return err
 	}
 
@@ -82,16 +94,20 @@ func genLSQColorAccumulate() {
 	store := func(slot int, v VecVirtual, add bool) {
 		gp := horizontalAddYMM(v)
 		dst := Mem{Base: out, Disp: slot * 4}
+
 		if add {
 			ADDL(gp, dst)
+
 			return
 		}
+
 		MOVL(gp, dst)
 	}
 	mul := func(x, y VecVirtual) VecVirtual {
 		v := YMM()
 		VMOVDQU(x, v)
 		VPMULLD(y, v, v)
+
 		return v
 	}
 
@@ -101,14 +117,18 @@ func genLSQColorAccumulate() {
 		// Split packed NRGBA pixels into int32 channel lanes.
 		px := YMM()
 		VMOVDQU(Mem{Base: block, Disp: disp}, px)
+
 		r := YMM()
 		VPAND(maskFF, px, r)
+
 		g := YMM()
 		VPSRLD(Imm(8), px, g)
 		VPAND(maskFF, g, g)
+
 		b := YMM()
 		VPSRLD(Imm(16), px, b)
 		VPAND(maskFF, b, b)
+
 		aChan := YMM()
 		VPSRLD(Imm(24), px, aChan)
 
@@ -117,6 +137,7 @@ func genLSQColorAccumulate() {
 		best := entryErr(0, r, g, b)
 		idx := YMM()
 		VPXOR(idx, idx, idx)
+
 		update := func(err, val VecVirtual) {
 			m := YMM()
 			VPCMPGTD(err, best, m)
@@ -125,6 +146,7 @@ func genLSQColorAccumulate() {
 		}
 		update(entryErr(1, r, g, b), one)
 		update(entryErr(2, r, g, b), two)
+
 		err3 := entryErr(3, r, g, b)
 		// Alpha-mode BC1 excludes entry 3 from the fit;
 		// the wrapper passes a large penalty only for that mode, otherwise this is zero.
@@ -137,18 +159,24 @@ func genLSQColorAccumulate() {
 		// Index 0 maps to beta 0, so only entries 1..3 need explicit blends.
 		beta := YMM()
 		VPXOR(beta, beta, beta)
+
 		for e := 1; e < 4; e++ {
 			ev := YMM()
 			VPBROADCASTD(Mem{Base: params, Disp: lsqParamBeta + e*4}, ev)
+
 			wanted := YMM()
+
 			switch e {
 			case 1:
 				VMOVDQU(one, wanted)
+
 			case 2:
 				VMOVDQU(two, wanted)
+
 			default:
 				VMOVDQU(three, wanted)
 			}
+
 			cmp := YMM()
 			VPCMPEQD(wanted, idx, cmp)
 			VPBLENDVB(cmp, ev, beta, beta)
@@ -156,6 +184,7 @@ func genLSQColorAccumulate() {
 
 		dv := YMM()
 		VPBROADCASTD(Mem{Base: params, Disp: lsqParamD}, dv)
+
 		alpha := YMM()
 		VPSUBD(beta, dv, alpha)
 
@@ -164,6 +193,7 @@ func genLSQColorAccumulate() {
 		// Opaque mode uses threshold 0, which cannot mask any NRGBA alpha byte.
 		thr := YMM()
 		VPBROADCASTD(Mem{Base: params, Disp: ppThresh}, thr)
+
 		invalid := YMM()
 		VPCMPGTD(aChan, thr, invalid)
 		VPBLENDVB(invalid, zero, alpha, alpha)
@@ -189,6 +219,7 @@ func genLSQColorAccumulate() {
 	RET()
 }
 
+// genLSQAlphaAccumulate emits the AVX2 least-squares alpha accumulator.
 func genLSQAlphaAccumulate(ac Mem) {
 	TEXT("LSQAlphaAccumulateAVX2", NOSPLIT, "func(samples *[16]uint8, aa uint32, out *[5]int32)")
 	Pragma("noescape")
@@ -206,10 +237,13 @@ func genLSQAlphaAccumulate(ac Mem) {
 	// for the 8-value BC3/BC4 palette emitted by this encoder.
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	one := YMM()
 	VPSRLD(Imm(31), ones, one)
+
 	zero := YMM()
 	VPXOR(zero, zero, zero)
+
 	seven := YMM()
 	VPSLLD(Imm(3), one, seven)
 	VPSUBD(one, seven, seven)
@@ -218,16 +252,20 @@ func genLSQAlphaAccumulate(ac Mem) {
 	store := func(slot int, v VecVirtual, add bool) {
 		gp := horizontalAddYMM(v)
 		dst := Mem{Base: out, Disp: slot * 4}
+
 		if add {
 			ADDL(gp, dst)
+
 			return
 		}
+
 		MOVL(gp, dst)
 	}
 	mul := func(x, y VecVirtual) VecVirtual {
 		v := YMM()
 		VMOVDQU(x, v)
 		VPMULLD(y, v, v)
+
 		return v
 	}
 
@@ -241,19 +279,24 @@ func genLSQAlphaAccumulate(ac Mem) {
 		// the scalar tie-break behavior: the first/lower index wins.
 		p0 := YMM()
 		VPBROADCASTD(pp, p0)
+
 		best := sqDiff(samp, p0)
 		idx := YMM()
 		VPXOR(idx, idx, idx)
+
 		cur := YMM()
 		VMOVDQU(one, cur)
+
 		for e := 1; e < 8; e++ {
 			pv := YMM()
 			VPBROADCASTD(pp.Offset(e*4), pv)
+
 			err := sqDiff(samp, pv)
 			m := YMM()
 			VPCMPGTD(err, best, m)
 			VPBLENDVB(m, err, best, best)
 			VPBLENDVB(m, cur, idx, idx)
+
 			if e < 7 {
 				VPADDD(one, cur, cur)
 			}
@@ -263,9 +306,11 @@ func genLSQAlphaAccumulate(ac Mem) {
 		// {0,1,2,3,4,5,6,7} -> {0,7,1,2,3,4,5,6}.
 		beta := YMM()
 		VPSUBD(one, idx, beta)
+
 		eq0 := YMM()
 		VPCMPEQD(zero, idx, eq0)
 		VPBLENDVB(eq0, zero, beta, beta)
+
 		eq1 := YMM()
 		VPCMPEQD(one, idx, eq1)
 		VPBLENDVB(eq1, seven, beta, beta)

@@ -5,8 +5,8 @@
 package main
 
 import (
-	. "github.com/mmcloughlin/avo/build"   //nolint:revive,staticcheck // avo DSL convention
-	. "github.com/mmcloughlin/avo/operand" //nolint:revive,staticcheck // avo DSL convention
+	. "github.com/mmcloughlin/avo/build"   //nolint:revive // Avo DSL requires dot imports for instruction calls.
+	. "github.com/mmcloughlin/avo/operand" //nolint:revive // Avo DSL requires dot imports for instruction calls.
 )
 
 // BC6H 1-subset SOA palette layout in *[48]int32:
@@ -50,28 +50,36 @@ func genBC6HFindIndices1Sub(c bc7Consts) {
 	// Load block channels SOA: R lo (texels 0-7), R hi (texels 8-15), G lo/hi, B lo/hi.
 	blkRL := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 0}, blkRL)
+
 	blkRH := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 32}, blkRH)
+
 	blkGL := YMM()
 	VMOVDQU(Mem{Base: block, Disp: bc6hPal16G}, blkGL)
+
 	blkGH := YMM()
 	VMOVDQU(Mem{Base: block, Disp: bc6hPal16G + 32}, blkGH)
+
 	blkBL := YMM()
 	VMOVDQU(Mem{Base: block, Disp: bc6hPal16B}, blkBL)
+
 	blkBH := YMM()
 	VMOVDQU(Mem{Base: block, Disp: bc6hPal16B + 32}, blkBH)
 
 	// Initialize best error to 0x7FFFFFFF (MaxInt32) per lane.
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	bestL := YMM()
 	VPSRLD(Imm(1), ones, bestL)
+
 	bestH := YMM()
 	VMOVDQU(bestL, bestH)
 
 	// Initialize best indices to 0.
 	bestIdxL := YMM()
 	VPXOR(bestIdxL, bestIdxL, bestIdxL)
+
 	bestIdxH := YMM()
 	VPXOR(bestIdxH, bestIdxH, bestIdxH)
 
@@ -109,7 +117,7 @@ func genBC6HFindIndices1Sub(c bc7Consts) {
 		// Load index constant e for the blend step.
 		VPBROADCASTD(c.indices.Offset(e*4), t)
 		// Update lo 8 texels: strict less-than keeps the lower index on ties.
-		VPCMPGTD(errL, bestL, tmp) // tmp[i] = bestL[i] > errL[i]
+		VPCMPGTD(errL, bestL, tmp) // tmp marks lanes where the current error beats the prior best.
 		VPBLENDVB(tmp, errL, bestL, bestL)
 		VPBLENDVB(tmp, t, bestIdxL, bestIdxL)
 		// Update hi 8 texels (tmp reused as new mask).
@@ -146,6 +154,7 @@ func genBC6HFindIndices2Sub(c bc7Consts) {
 	// Derive lane constants: ones for MaxInt32, one for subset-bit mask.
 	ones := YMM()
 	VPCMPEQD(ones, ones, ones)
+
 	one := YMM()
 	VPSRLD(Imm(31), ones, one) // 0x00000001 per lane
 
@@ -153,6 +162,7 @@ func genBC6HFindIndices2Sub(c bc7Consts) {
 	subGP := Load(Param("subset"), GP32())
 	subXMM := XMM()
 	VMOVD(subGP, subXMM)
+
 	subv := YMM()
 	VPBROADCASTD(subXMM, subv)
 
@@ -160,35 +170,46 @@ func genBC6HFindIndices2Sub(c bc7Consts) {
 	pm := YMM()
 	VPMOVZXBD(Mem{Base: part, Disp: 0}, pm) // texels 0..7 -> int32
 	VPAND(one, pm, pm)
+
 	validL := YMM()
 	VPCMPEQD(pm, subv, validL)
+
 	pm2 := YMM()
 	VPMOVZXBD(Mem{Base: part, Disp: 8}, pm2) // texels 8..15 -> int32
 	VPAND(one, pm2, pm2)
+
 	validH := YMM()
 	VPCMPEQD(pm2, subv, validH)
 
 	// Load block channels SOA.
 	blkRL := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 0}, blkRL)
+
 	blkRH := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 32}, blkRH)
+
 	blkGL := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 64}, blkGL)
+
 	blkGH := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 96}, blkGH)
+
 	blkBL := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 128}, blkBL)
+
 	blkBH := YMM()
 	VMOVDQU(Mem{Base: block, Disp: 160}, blkBH)
 
 	// Initialize best error to MaxInt32, best index to 0.
 	bestL := YMM()
 	VPSRLD(Imm(1), ones, bestL)
+
 	bestH := YMM()
 	VMOVDQU(bestL, bestH)
+
 	bestIdxL := YMM()
 	VPXOR(bestIdxL, bestIdxL, bestIdxL)
+
 	bestIdxH := YMM()
 	VPXOR(bestIdxH, bestIdxH, bestIdxH)
 
@@ -224,7 +245,7 @@ func genBC6HFindIndices2Sub(c bc7Consts) {
 		// Load index constant e.
 		VPBROADCASTD(c.indices.Offset(e*4), t)
 		// Update lo 8 texels: apply subset mask to bestIdx update.
-		VPCMPGTD(errL, bestL, tmp)         // tmp[i] = bestL[i] > errL[i]
+		VPCMPGTD(errL, bestL, tmp)         // tmp marks lanes where the current error beats the prior best.
 		VPBLENDVB(tmp, errL, bestL, bestL) // update best error unconditionally
 		VPAND(validL, tmp, tmp)            // apply subset filter to index update
 		VPBLENDVB(tmp, t, bestIdxL, bestIdxL)
