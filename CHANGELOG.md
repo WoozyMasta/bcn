@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning][].
 ### Removed
 -->
 
+## Unreleased
+
+### Changed
+
+* Replace x/sys CPU detection with CPUID/XGETBV
+  and remove the root module's runtime dependency
+  while retaining Go 1.22 support.
+
 ## [0.7.0][] - 2026-08-02
 
 ### Added

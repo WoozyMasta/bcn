@@ -135,8 +135,8 @@ cfg, _, _ := image.DecodeConfig(f) // width, height only
 ## Acceleration
 
 On `amd64` the hot encode/decode paths use AVX2/SSE2 assembly kernels
-(in the `internal/simd` package, generated with [avo][])
-selected at runtime via `golang.org/x/sys/cpu`;
+(in `internal/simd`, generated with [avo][])
+selected automatically when supported;
 a portable pure-Go fallback handles every other platform
 and any block the kernels do not cover
 (e.g. edge blocks when width or height is not a multiple of 4).
@@ -146,11 +146,10 @@ validated by exhaustive, randomized and fuzz equivalence tests.
 * AVX2 kernels need AVX2
   (decode of BC1 needs AVX2; BC2/BC3/BC4/BC5 decode needs AVX2+BMI2).
   Without them the pure-Go path runs.
-* `BCN_PUREGO=1` in the environment forces the pure-Go path at runtime;
+* Any non-empty `BCN_PUREGO` value forces the pure-Go path at runtime;
   building with `-tags purego` excludes the assembly entirely.
 * The avo generator lives in its own build-time-only module
-  (`internal/simd/asmgen`), so consumers never pull avo into their module graph;
-  the only runtime dependency is `golang.org/x/sys`.
+  (`internal/simd/asmgen`); the root module has no runtime dependencies.
 * Regenerate kernels after editing `internal/simd/asmgen` with `make generate`;
   `make generate-check` (part of CI) verifies the committed `.s` is up to date.
 * Set `GOAMD64=v2`/`v3` to let the Go compiler also vectorize the fallback
