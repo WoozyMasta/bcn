@@ -82,7 +82,11 @@ _ = dx10
 ### Encode to KTX
 
 ```go
-ktx, err := bcn.EncodeKTXWithOptions([]image.Image{img}, bcn.FormatBC5, &bcn.EncodeOptions{QualityLevel: bcn.QualityLevelFast})
+ktx, err := bcn.EncodeKTXWithOptions(
+  []image.Image{img},
+  bcn.FormatBC5,
+  &bcn.EncodeOptions{QualityLevel: bcn.QualityLevelFast},
+)
 if err != nil {
   /* handle */
 }
