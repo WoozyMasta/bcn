@@ -46,7 +46,7 @@ func newDecodePool(workers int) *decodePool {
 // worker decodes its assigned block range and signals completion via WaitGroup.
 func (p *decodePool) worker() {
 	for job := range p.jobs {
-		// Format is validated by the driver before jobs are submitted.
+		// The driver validates format before enqueueing, so this range cannot fail.
 		_ = decodeBlockRange(job.format, job.data, job.out, job.width, job.height, job.bx, job.start, job.end)
 		job.wg.Done()
 	}

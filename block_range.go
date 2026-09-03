@@ -8,6 +8,22 @@ package bcn
 // worker pools. Hoisting the format switch out of the per-block loop removes
 // a branch per block and lets each loop body stay monomorphic.
 
+// validateByteFormat rejects formats that cannot use the byte-oriented API.
+// Call it before allocating output or dispatching block ranges.
+func validateByteFormat(format Format) error {
+	switch format {
+	case FormatBC6HU, FormatBC6HS:
+		return ErrBC6HUsesHDRAPI
+
+	default:
+		if format.blockSize() == 0 {
+			return ErrUnsupportedFormat
+		}
+	}
+
+	return nil
+}
+
 // decodeBlockRange decodes blocks [start, end) of a tightly packed payload.
 func decodeBlockRange(format Format, data, out []byte, width, height, bx, start, end int) error {
 	switch format {

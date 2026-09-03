@@ -20,6 +20,10 @@ func EncodeImage(img image.Image, format Format) ([]byte, int, int, error) {
 //
 // This is the main entry point for quality level and mipmap behavior.
 func EncodeImageWithOptions(img image.Image, format Format, opts *EncodeOptions) ([]byte, int, int, error) {
+	if err := validateByteFormat(format); err != nil {
+		return nil, 0, 0, err
+	}
+
 	rgba, width, height := imageToTightRGBA(img)
 	data, err := encodeBlocksWithOptions(rgba, width, height, format, opts)
 
@@ -32,6 +36,10 @@ func EncodeImageWithOptions(img image.Image, format Format, opts *EncodeOptions)
 // pass the returned slice back on the next call to reuse it.
 // The output is identical to EncodeImageWithOptions.
 func EncodeImageInto(dst []byte, img image.Image, format Format, opts *EncodeOptions) ([]byte, int, int, error) {
+	if err := validateByteFormat(format); err != nil {
+		return nil, 0, 0, err
+	}
+
 	rgba, width, height := imageToTightRGBA(img)
 
 	n, err := encodedBlocksSize(rgba, width, height, format)
@@ -59,6 +67,10 @@ func DecodeImage(data []byte, width, height int, format Format) (*image.NRGBA, e
 
 // DecodeImageWithOptions decodes BCn blocks into a new image.NRGBA with options.
 func DecodeImageWithOptions(data []byte, width, height int, format Format, opts *DecodeOptions) (*image.NRGBA, error) {
+	if err := validateByteFormat(format); err != nil {
+		return nil, err
+	}
+
 	if width <= 0 || height <= 0 {
 		return nil, ErrInvalidDimensions
 	}
@@ -84,6 +96,10 @@ func DecodeImageInto(
 	format Format,
 	opts *DecodeOptions,
 ) (*image.NRGBA, error) {
+	if err := validateByteFormat(format); err != nil {
+		return nil, err
+	}
+
 	if width <= 0 || height <= 0 {
 		return nil, ErrInvalidDimensions
 	}

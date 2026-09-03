@@ -17,12 +17,12 @@ func decodeBlocks(data []byte, width, height int, format Format) ([]byte, error)
 
 // decodeBlocksWithOptions decodes compressed or uncompressed payload into tight RGBA.
 func decodeBlocksWithOptions(data []byte, width, height int, format Format, opts *DecodeOptions) ([]byte, error) {
-	if width <= 0 || height <= 0 {
-		return nil, ErrInvalidDimensions
+	if err := validateByteFormat(format); err != nil {
+		return nil, err
 	}
 
-	if format == FormatBC6HU || format == FormatBC6HS {
-		return nil, ErrBC6HUsesHDRAPI
+	if width <= 0 || height <= 0 {
+		return nil, ErrInvalidDimensions
 	}
 
 	out := make([]byte, width*height*4)
@@ -37,14 +37,15 @@ func decodeBlocksWithOptions(data []byte, width, height int, format Format, opts
 // It lets callers (e.g. image.NRGBA.Pix) skip a second allocation and copy.
 // The decoded bytes are identical to decodeBlocksWithOptions.
 func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *DecodeOptions) error {
+	if err := validateByteFormat(format); err != nil {
+		return err
+	}
+
 	if width <= 0 || height <= 0 {
 		return ErrInvalidDimensions
 	}
 
 	blockSize := format.blockSize()
-	if blockSize == 0 {
-		return ErrUnsupportedFormat
-	}
 
 	if !format.isCompressed() {
 		expected := width * height * blockSize
@@ -269,10 +270,6 @@ func expandBC4Block(block *[64]byte, alpha *[16]uint8) {
 
 // encodeBlocksWithOptions encodes tight RGBA pixels into the selected BCn format.
 func encodeBlocksWithOptions(rgba []byte, width, height int, format Format, opts *EncodeOptions) ([]byte, error) {
-	if format == FormatBC6HU || format == FormatBC6HS {
-		return nil, ErrBC6HUsesHDRAPI
-	}
-
 	n, err := encodedBlocksSize(rgba, width, height, format)
 	if err != nil {
 		return nil, err
@@ -290,17 +287,18 @@ func encodeBlocksWithOptions(rgba []byte, width, height int, format Format, opts
 // and returns the encoded byte length for the format
 // (block payload size when compressed, len(rgba) when uncompressed).
 func encodedBlocksSize(rgba []byte, width, height int, format Format) (int, error) {
+	if err := validateByteFormat(format); err != nil {
+		return 0, err
+	}
+
 	if width <= 0 || height <= 0 {
 		return 0, ErrInvalidDimensions
 	}
 
+	blockSize := format.blockSize()
+
 	if len(rgba) != width*height*4 {
 		return 0, ErrInvalidRGBALength
-	}
-
-	blockSize := format.blockSize()
-	if blockSize == 0 {
-		return 0, ErrUnsupportedFormat
 	}
 
 	if !format.isCompressed() {

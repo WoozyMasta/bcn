@@ -47,7 +47,7 @@ func newEncodePool(workers int) *encodePool {
 // worker encodes its assigned block range and signals completion via WaitGroup.
 func (p *encodePool) worker() {
 	for job := range p.jobs {
-		// Format is validated by the driver before jobs are submitted.
+		// The driver validates format before enqueueing, so this range cannot fail.
 		_ = encodeBlockRange(
 			job.format,
 			job.rgba,
