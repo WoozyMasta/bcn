@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning][].
 * Replace x/sys CPU detection with CPUID/XGETBV
   and remove the root module's runtime dependency
   while retaining Go 1.22 support.
+* Fix integer-width issues that prevented tests from passing on 32-bit systems.
 * Reject BC6H and unknown formats
   before byte-image allocation or worker dispatch.
 
