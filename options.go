@@ -49,6 +49,8 @@ type rgbWeightsFP struct {
 }
 
 // EncodeOptions configures block encoding and mipmap generation.
+// An options value may be shared by concurrent calls if it and its pointed-to values
+// are not modified while those calls are running.
 type EncodeOptions struct {
 	// RGBWeights overrides weights for BC1 palette index selection (R, G, B). Nil = default;
 	// for BC3, if nil and block has constant R (e.g. nohq), Balanced is used automatically.
@@ -153,12 +155,6 @@ func normalizeEncodeOptions(opts *EncodeOptions) EncodeOptions {
 
 	if out.QualityLevel > qualityLevelMax {
 		out.QualityLevel = qualityLevelMax
-	}
-
-	if out.Refinement != nil {
-		ref := *out.Refinement
-		out.Refinement = &ref
-		normalizeRefinement(out.Refinement)
 	}
 
 	if out.RGBWeights != nil {
@@ -335,25 +331,6 @@ func qualitySettingsFromLevel(level int) qualitySettings {
 
 	default:
 		return qualitySettingsFromLevel(QualityLevelBalanced)
-	}
-}
-
-// normalizeRefinement clamps refinement override fields to valid ranges in place.
-func normalizeRefinement(ref *RefinementOptions) {
-	if ref.ColorTries != nil {
-		*ref.ColorTries = clampNonNegative(*ref.ColorTries)
-	}
-
-	if ref.AlphaTries != nil {
-		*ref.AlphaTries = clampNonNegative(*ref.AlphaTries)
-	}
-
-	if ref.ColorStep != nil && *ref.ColorStep < 1 {
-		*ref.ColorStep = 1
-	}
-
-	if ref.LSQIters != nil {
-		*ref.LSQIters = clampNonNegative(*ref.LSQIters)
 	}
 }
 
