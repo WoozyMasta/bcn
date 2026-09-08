@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning][].
 * Fix integer-width issues that prevented tests from passing on 32-bit systems.
 * Reject BC6H and unknown formats
   before byte-image allocation or worker dispatch.
+* Prevent BC1/2/3 encoding panics from oversized `ColorStep` overrides.
 
 ## [0.7.0][] - 2026-08-02
 

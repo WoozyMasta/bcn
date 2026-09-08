@@ -142,7 +142,7 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 }
 
 // vary565Into writes neighboring RGB565 endpoint candidates into out and returns count.
-func vary565Into(c uint16, step int, out *[125]uint16) int {
+func vary565Into(c uint16, step int, out *[maxRGB565Candidates]uint16) int {
 	r := int((c >> 11) & 0x1F)
 	g := int((c >> 5) & 0x3F)
 	b := int(c & 0x1F)

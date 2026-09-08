@@ -6,8 +6,14 @@ package bcn
 
 import "encoding/binary"
 
-// maxBlockErr is an effectively infinite cutoff for bc1BlockError.
-const maxBlockErr = int64(1) << 62
+const (
+	// maxBlockErr is an effectively infinite cutoff for bc1BlockError.
+	maxBlockErr int64 = 1 << 62
+	// maxRGB565Step bounds the per-channel endpoint search radius.
+	maxRGB565Step = 2
+	// maxRGB565Candidates is the number of values in the largest supported neighborhood.
+	maxRGB565Candidates = (2*maxRGB565Step + 1) * (2*maxRGB565Step + 1) * (2*maxRGB565Step + 1)
+)
 
 // EncodeBC1 encodes an RGBA image (NRGBA layout) into BC1 blocks.
 // The input length must be width*height*4.
@@ -368,8 +374,8 @@ func bc1Refine(
 
 	if maxTries > 0 {
 		var (
-			candidates0 [125]uint16
-			candidates1 [125]uint16
+			candidates0 [maxRGB565Candidates]uint16
+			candidates1 [maxRGB565Candidates]uint16
 		)
 
 		n0 := vary565Into(bestC0, step, &candidates0)

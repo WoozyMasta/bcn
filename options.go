@@ -18,6 +18,8 @@ const (
 	qualityLevelMin = 1
 	// qualityLevelMax is the highest accepted encoder quality level.
 	qualityLevelMax = 10
+	// minRGBWeightSum keeps fixedRGBWeights' scale finite with rounding headroom.
+	minRGBWeightSum = 2048.0 / math.MaxFloat64
 )
 
 // Presets for RGBWeights when encoding BC1/BC3 RGB block.
@@ -36,6 +38,7 @@ var (
 
 // RGBWeights are used when choosing BC1 palette indices (and in refinement).
 // R, G, B are relative weights; they are normalized when used.
+// Negative and non-finite components are treated as zero.
 // Used to preserve channels that matter (e.g. blue in normal maps).
 type RGBWeights struct {
 	R, G, B float64
@@ -92,7 +95,9 @@ type RefinementOptions struct {
 	UsePCA     *bool // UsePCA overrides quality behavior derived from QualityLevel.
 	ColorTries *int  // ColorTries overrides quality behavior derived from QualityLevel.
 	AlphaTries *int  // AlphaTries overrides quality behavior derived from QualityLevel.
-	ColorStep  *int  // ColorStep overrides quality behavior derived from QualityLevel.
+
+	// ColorStep overrides the RGB565 search radius, clamped to 1..2; nil uses the quality preset.
+	ColorStep *int
 
 	// LSQIters overrides the least-squares endpoint polish iterations applied after the grid search.
 	// 0 disables LSQ (grid search still runs); nil uses the quality-derived default.
@@ -110,15 +115,19 @@ type qualitySettings struct {
 }
 
 // fixedRGBWeights converts relative float weights to the fixed-point scale.
-// Negative weights are treated as zero; an all-zero set stays all-zero.
+// Negative and non-finite weights are treated as zero; an all-zero set stays all-zero.
 func fixedRGBWeights(rw, gw, bw float64) rgbWeightsFP {
 	rw = math.Max(rw, 0)
 	gw = math.Max(gw, 0)
 	bw = math.Max(bw, 0)
 
 	sum := rw + gw + bw
-	if sum <= 0 {
+	if sum == 0 {
 		return rgbWeightsFP{}
+	}
+
+	if !(sum > 0) || sum > math.MaxFloat64 || sum < minRGBWeightSum {
+		return fixedRGBWeightsByMaximum(rw, gw, bw)
 	}
 
 	s := 1024.0 / sum
@@ -127,6 +136,38 @@ func fixedRGBWeights(rw, gw, bw float64) rgbWeightsFP {
 		r: int32(math.Round(rw * s)),
 		g: int32(math.Round(gw * s)),
 		b: int32(math.Round(bw * s)),
+	}
+}
+
+// fixedRGBWeightsByMaximum scales exceptional magnitudes without overflowing.
+func fixedRGBWeightsByMaximum(rw, gw, bw float64) rgbWeightsFP {
+	if !(rw >= 0) || math.IsInf(rw, 1) {
+		rw = 0
+	}
+
+	if !(gw >= 0) || math.IsInf(gw, 1) {
+		gw = 0
+	}
+
+	if !(bw >= 0) || math.IsInf(bw, 1) {
+		bw = 0
+	}
+
+	maxWeight := max(rw, gw, bw)
+	if maxWeight == 0 {
+		return rgbWeightsFP{}
+	}
+
+	rw /= maxWeight
+	gw /= maxWeight
+	bw /= maxWeight
+	sum := rw + gw + bw
+	scale := 1024.0 / sum
+
+	return rgbWeightsFP{
+		r: int32(math.Round(rw * scale)),
+		g: int32(math.Round(gw * scale)),
+		b: int32(math.Round(bw * scale)),
 	}
 }
 
@@ -210,7 +251,7 @@ func resolveQualitySettings(opts EncodeOptions) qualitySettings {
 		}
 
 		if ref.ColorStep != nil {
-			step := max(*ref.ColorStep, 1)
+			step := min(max(*ref.ColorStep, 1), maxRGB565Step)
 			settings.colorStep = step
 		}
 

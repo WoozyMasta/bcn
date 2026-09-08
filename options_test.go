@@ -72,7 +72,7 @@ func TestNormalizeEncodeOptionsDefaultsAndOverrides(t *testing.T) {
 	usePCA := true
 	colorTries := 5
 	alphaTries := 7
-	colorStep := 3
+	colorStep := 2
 	lsqIters := 2
 
 	overrides := &EncodeOptions{
@@ -90,7 +90,7 @@ func TestNormalizeEncodeOptionsDefaultsAndOverrides(t *testing.T) {
 	wantOverrides := qualitySettings{
 		usePCA:        true,
 		colorTries:    5,
-		colorStep:     3,
+		colorStep:     2,
 		alphaTries:    7,
 		lsqIters:      2,
 		bc7Partitions: 0,
