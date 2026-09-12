@@ -84,7 +84,8 @@ func float32ToFloat16(f float32) uint16 {
 			halfMant++
 		}
 
-		return sign | uint16(halfMant&0x3FF)
+		// Preserve bit 10: rounding the largest subnormal carries into the normal exponent.
+		return sign | uint16(halfMant&0x7FF)
 	}
 
 	// Normal half.
