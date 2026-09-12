@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning][].
 * Prevent BC1/2/3 encoding panics from oversized `ColorStep` overrides.
 * Correct Float32-to-Float16 rounding
   when subnormal values round up to the smallest normal.
+* Normalize BC6H encoder inputs: NaNs and unsigned negatives become zero,
+  and infinities clamp to finite half-float values.
 
 ## [0.7.0][] - 2026-08-02
 

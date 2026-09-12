@@ -425,6 +425,197 @@ func TestBC6HSignedBlockErrorIncludesSign(t *testing.T) {
 	}
 }
 
+// TestBC6HBlockErrorCanonicalizesSpecialInputs checks scoring in the BC6H input domain.
+func TestBC6HBlockErrorCanonicalizesSpecialInputs(t *testing.T) {
+	tests := []struct {
+		name     string
+		original uint16
+		decoded  uint16
+		signed   bool
+	}{
+		{name: "unsigned negative finite", original: 0xBC00, signed: false},
+		{name: "unsigned positive infinity", original: 0x7C00, decoded: 0x7BFF},
+		{name: "signed positive infinity", original: 0x7C00, decoded: 0x7BFF, signed: true},
+		{name: "signed negative infinity", original: 0xFC00, decoded: 0xFBFF, signed: true},
+		{name: "unsigned NaN", original: 0x7E00},
+		{name: "signed negative NaN", original: 0xFE01, signed: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var original, decoded [48]uint16
+
+			original[0] = tc.original
+			decoded[0] = tc.decoded
+
+			if got := bc6hBlockError(original, decoded, tc.signed); got != 0 {
+				t.Errorf("bc6hBlockError() = %d, want 0", got)
+			}
+		})
+	}
+}
+
+// TestBC6HNormalizeInputAllHalfPatterns checks normalization across the half-float domain.
+func TestBC6HNormalizeInputAllHalfPatterns(t *testing.T) {
+	for raw := uint32(0); raw <= 0xFFFF; raw++ {
+		value := uint16(raw)
+
+		for _, signed := range []bool{false, true} {
+			got := bc6hNormalizeInput(value, signed)
+			want := expectedBC6HInputNormalization(value, signed)
+
+			if got != want {
+				t.Fatalf("bc6hNormalizeInput(0x%04x, signed=%v) = 0x%04x, want 0x%04x",
+					value, signed, got, want)
+			}
+		}
+	}
+}
+
+// TestEncodeBC6HNormalizesHalfInputs checks image encoding and source immutability.
+func TestEncodeBC6HNormalizesHalfInputs(t *testing.T) {
+	tests := []struct {
+		name   string
+		width  int
+		height int
+		signed bool
+		values []uint16
+	}{
+		{
+			name:   "unsigned 1x1",
+			width:  1,
+			height: 1,
+			values: []uint16{0xBC00, 0x7C00, 0x7E01},
+		},
+		{
+			name:   "signed odd dimensions",
+			width:  5,
+			height: 3,
+			signed: true,
+			values: []uint16{0x8000, 0x7C00, 0xFC00, 0xFE01, 0xBC00, 0x3C00},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			src := make([]uint16, tc.width*tc.height*3)
+			wantSrc := make([]uint16, len(src))
+
+			for i := range src {
+				src[i] = tc.values[i%len(tc.values)]
+				wantSrc[i] = expectedBC6HInputNormalization(src[i], tc.signed)
+			}
+
+			original := append([]uint16(nil), src...)
+			opts := &EncodeOptions{QualityLevel: QualityLevelFast, Workers: 1}
+
+			got, err := EncodeBC6HWithOptions(src, tc.width, tc.height, tc.signed, opts)
+			if err != nil {
+				t.Fatalf("EncodeBC6HWithOptions: %v", err)
+			}
+
+			want, err := EncodeBC6HWithOptions(wantSrc, tc.width, tc.height, tc.signed, opts)
+			if err != nil {
+				t.Fatalf("EncodeBC6HWithOptions(canonical): %v", err)
+			}
+
+			if !bytes.Equal(got, want) {
+				t.Fatal("encoding differs from the canonical input")
+			}
+
+			for i := range src {
+				if src[i] != original[i] {
+					t.Fatalf("EncodeBC6HWithOptions modified src[%d]", i)
+				}
+			}
+
+			decoded, err := DecodeBC6H(got, tc.width, tc.height, tc.signed)
+			if err != nil {
+				t.Fatalf("DecodeBC6H: %v", err)
+			}
+
+			for i, value := range decoded {
+				if value&0x7C00 == 0x7C00 {
+					t.Fatalf("decoded value %d is not finite: 0x%04x", i, value)
+				}
+			}
+		})
+	}
+}
+
+// TestEncodeBC6HFloat32NormalizesInputs checks float32-to-half normalization equivalence.
+func TestEncodeBC6HFloat32NormalizesInputs(t *testing.T) {
+	src := []float32{
+		math.Float32frombits(0x80000000),
+		float32(math.Inf(1)),
+		float32(math.Inf(-1)),
+		math.Float32frombits(0x7FC00001),
+		70000,
+		-70000,
+	}
+	original := append([]float32(nil), src...)
+
+	for _, signed := range []bool{false, true} {
+		half := make([]uint16, len(src))
+		for i, value := range src {
+			half[i] = expectedBC6HInputNormalization(float32ToFloat16(value), signed)
+		}
+
+		opts := &EncodeOptions{QualityLevel: QualityLevelFast, Workers: 1}
+
+		got, err := EncodeBC6HFloat32WithOptions(src, 2, 1, signed, opts)
+		if err != nil {
+			t.Fatalf("EncodeBC6HFloat32WithOptions(signed=%v): %v", signed, err)
+		}
+
+		want, err := EncodeBC6HWithOptions(half, 2, 1, signed, opts)
+		if err != nil {
+			t.Fatalf("EncodeBC6HWithOptions(signed=%v): %v", signed, err)
+		}
+
+		if !bytes.Equal(got, want) {
+			t.Errorf("signed=%v: float32 encoding differs from normalized half input", signed)
+		}
+	}
+
+	for i := range src {
+		if math.Float32bits(src[i]) != math.Float32bits(original[i]) {
+			t.Fatalf("EncodeBC6HFloat32WithOptions modified src[%d]", i)
+		}
+	}
+}
+
+// TestEncodeBC6HNormalizationWorkerParity checks deterministic output across worker counts.
+func TestEncodeBC6HNormalizationWorkerParity(t *testing.T) {
+	const width, height = 128, 64
+
+	values := []uint16{0xBC00, 0xFC00, 0x7C00, 0xFE01, 0x8000, 0x3C00}
+	src := make([]uint16, width*height*3)
+
+	for i := range src {
+		src[i] = values[i%len(values)]
+	}
+
+	for _, signed := range []bool{false, true} {
+		oneWorker := &EncodeOptions{QualityLevel: QualityLevelFast, Workers: 1}
+		manyWorkers := &EncodeOptions{QualityLevel: QualityLevelFast, Workers: 2}
+
+		got, err := EncodeBC6HWithOptions(src, width, height, signed, oneWorker)
+		if err != nil {
+			t.Fatalf("EncodeBC6HWithOptions(signed=%v, Workers=1): %v", signed, err)
+		}
+
+		parallel, err := EncodeBC6HWithOptions(src, width, height, signed, manyWorkers)
+		if err != nil {
+			t.Fatalf("EncodeBC6HWithOptions(signed=%v, Workers=2): %v", signed, err)
+		}
+
+		if !bytes.Equal(got, parallel) {
+			t.Errorf("signed=%v: output differs with parallel workers", signed)
+		}
+	}
+}
+
 // TestKTXRoundTripBC6H checks signed and unsigned BC6H KTX round-tripping.
 func TestKTXRoundTripBC6H(t *testing.T) {
 	const w, h = 8, 8
@@ -524,6 +715,26 @@ func TestEncodeBC6HDeterminism(t *testing.T) {
 			}
 		}
 	}
+}
+
+// expectedBC6HInputNormalization expresses the public input policy for tests.
+func expectedBC6HInputNormalization(value uint16, signed bool) uint16 {
+	sign := value & 0x8000
+	magnitude := value & 0x7FFF
+
+	if magnitude&0x7C00 == 0x7C00 {
+		if magnitude&0x03FF != 0 || (!signed && sign != 0) {
+			return 0
+		}
+
+		return sign | 0x7BFF
+	}
+
+	if (!signed && sign != 0) || magnitude == 0 {
+		return 0
+	}
+
+	return value
 }
 
 // bc6hMSE computes the mean-squared error between two half-float RGB slices

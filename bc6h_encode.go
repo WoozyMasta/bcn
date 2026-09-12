@@ -47,24 +47,29 @@ type bc6hModeDesc struct {
 }
 
 // EncodeBC6H encodes a flat []uint16 RGB half-float image into BC6H-compressed data.
+//
 // src must have length width*height*3.
 // signed selects BC6H_SF16 (true) or BC6H_UF16 (false).
+// NaNs and unsigned negative values become +0; signed zero also becomes +0.
+// Other infinities clamp to the largest finite half value with their sign.
 func EncodeBC6H(src []uint16, width, height int, signed bool) ([]byte, error) {
 	return encodeBlocksBC6H(src, width, height, signed, nil)
 }
 
-// EncodeBC6HWithOptions is EncodeBC6H with explicit encode options.
+// EncodeBC6HWithOptions is EncodeBC6H with explicit encode options and the same input normalization.
 func EncodeBC6HWithOptions(src []uint16, width, height int, signed bool, opts *EncodeOptions) ([]byte, error) {
 	return encodeBlocksBC6H(src, width, height, signed, opts)
 }
 
 // EncodeBC6HFloat32 encodes a flat []float32 RGB image into BC6H-compressed data.
 // src must have length width*height*3.
+// Values are converted to half precision, then normalized as in EncodeBC6H.
 func EncodeBC6HFloat32(src []float32, width, height int, signed bool) ([]byte, error) {
 	return EncodeBC6HFloat32WithOptions(src, width, height, signed, nil)
 }
 
-// EncodeBC6HFloat32WithOptions is EncodeBC6HFloat32 with explicit encode options.
+// EncodeBC6HFloat32WithOptions is EncodeBC6HFloat32 with explicit encode options
+// and the same input normalization.
 func EncodeBC6HFloat32WithOptions(src []float32, width, height int, signed bool, opts *EncodeOptions) ([]byte, error) {
 	if len(src) != width*height*3 {
 		return nil, ErrInvalidHDRSliceLength
@@ -185,14 +190,42 @@ func bc6hCreateDeltaRGB(ep0, epT [3]int, db [3]int, bad *bool) [3]int {
 	}
 }
 
-// bc6hBlockPreQ converts a 4x4 RGB half-float block to the pre-quantized int domain.
-func bc6hBlockPreQ(block [48]uint16, signed bool) [16][3]int {
+// bc6hBlockPreQ normalizes a 4x4 RGB block and converts it to the pre-quantized int domain.
+func bc6hBlockPreQ(block *[48]uint16, signed bool) [16][3]int {
 	var out [16][3]int
 
+	if signed {
+		for i := range 16 {
+			offset := i * 3
+			r := bc6hNormalizeSignedInput(block[offset+0])
+			g := bc6hNormalizeSignedInput(block[offset+1])
+			b := bc6hNormalizeSignedInput(block[offset+2])
+
+			block[offset+0] = r
+			block[offset+1] = g
+			block[offset+2] = b
+
+			out[i][0] = bc6hPrequantize(r, true)
+			out[i][1] = bc6hPrequantize(g, true)
+			out[i][2] = bc6hPrequantize(b, true)
+		}
+
+		return out
+	}
+
 	for i := range 16 {
-		out[i][0] = bc6hPrequantize(block[i*3+0], signed)
-		out[i][1] = bc6hPrequantize(block[i*3+1], signed)
-		out[i][2] = bc6hPrequantize(block[i*3+2], signed)
+		offset := i * 3
+		r := bc6hNormalizeUnsignedInput(block[offset+0])
+		g := bc6hNormalizeUnsignedInput(block[offset+1])
+		b := bc6hNormalizeUnsignedInput(block[offset+2])
+
+		block[offset+0] = r
+		block[offset+1] = g
+		block[offset+2] = b
+
+		out[i][0] = bc6hPrequantize(r, false)
+		out[i][1] = bc6hPrequantize(g, false)
+		out[i][2] = bc6hPrequantize(b, false)
 	}
 
 	return out
@@ -509,6 +542,11 @@ func bc6hHalfErrorValue(h uint16, signed bool) int64 {
 // bc6hBlockError computes total squared error between the original half-float block
 // and the decoded result in the finishUnquantize half-int domain.
 func bc6hBlockError(original, decoded [48]uint16, signed bool) int64 {
+	return bc6hBlockErrorNormalized(bc6hNormalizeBlock(original, signed), decoded, signed)
+}
+
+// bc6hBlockErrorNormalized scores a canonical input block against decoded candidates.
+func bc6hBlockErrorNormalized(original, decoded [48]uint16, signed bool) int64 {
 	var total int64
 
 	for i := range 48 {
@@ -517,6 +555,58 @@ func bc6hBlockError(original, decoded [48]uint16, signed bool) int64 {
 	}
 
 	return total
+}
+
+// bc6hNormalizeInput maps one half-float value into the finite BC6H input domain.
+func bc6hNormalizeInput(value uint16, signed bool) uint16 {
+	if signed {
+		return bc6hNormalizeSignedInput(value)
+	}
+
+	return bc6hNormalizeUnsignedInput(value)
+}
+
+// bc6hNormalizeSignedInput maps one half-float value into the signed BC6H input domain.
+func bc6hNormalizeSignedInput(value uint16) uint16 {
+	if value&0x7C00 != 0x7C00 {
+		if value == 0x8000 {
+			return 0
+		}
+
+		return value
+	}
+
+	if value&0x03FF != 0 {
+		return 0
+	}
+
+	return value&0x8000 | 0x7BFF
+}
+
+// bc6hNormalizeUnsignedInput maps one half-float value into the unsigned BC6H input domain.
+func bc6hNormalizeUnsignedInput(value uint16) uint16 {
+	if value&0x8000 != 0 {
+		return 0
+	}
+
+	if value&0x7C00 != 0x7C00 {
+		return value
+	}
+
+	if value&0x03FF != 0 {
+		return 0
+	}
+
+	return 0x7BFF
+}
+
+// bc6hNormalizeBlock canonicalizes all values in one 4x4 RGB block.
+func bc6hNormalizeBlock(block [48]uint16, signed bool) [48]uint16 {
+	for i, value := range block {
+		block[i] = bc6hNormalizeInput(value, signed)
+	}
+
+	return block
 }
 
 // bc6hLSQ1Sub refits endpoints using least-squares for a fixed index assignment.
@@ -559,7 +649,7 @@ func bc6hLSQ1Sub(pq *[16][3]int, idx *[16]byte) ([3]int, [3]int, bool) {
 
 // encodeBlockBC6H encodes one BC6H block, returning the best 16 bytes found.
 func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
-	pq := bc6hBlockPreQ(block, signed)
+	pq := bc6hBlockPreQ(&block, signed)
 
 	// Pre-convert block to SOA int32 once; all bc6hFindIdx* calls reuse this.
 	blk32 := bc6hBlockSOA(&pq)
@@ -578,7 +668,7 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 
 	tryCandidate := func(encoded [16]byte) {
 		dec := decodeBlockBC6H(encoded[:], signed)
-		err := bc6hBlockError(block, dec, signed)
+		err := bc6hBlockErrorNormalized(block, dec, signed)
 
 		if bestErr < 0 || err < bestErr {
 			bestErr = err
