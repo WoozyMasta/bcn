@@ -35,6 +35,11 @@ func decodeConfig(r io.Reader) (image.Config, error) {
 		return image.Config{}, err
 	}
 
+	maxInt := uint64(int(^uint(0) >> 1))
+	if uint64(h.PixelWidth) > maxInt || uint64(h.PixelHeight) > maxInt {
+		return image.Config{}, bcn.ErrSizeOverflow
+	}
+
 	return image.Config{
 		Width:      int(h.PixelWidth),
 		Height:     int(h.PixelHeight),

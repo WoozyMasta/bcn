@@ -10,6 +10,10 @@ import "errors"
 var (
 	// ErrInvalidDimensions indicates a width/height <= 0.
 	ErrInvalidDimensions = errors.New("invalid dimensions")
+	// ErrSizeOverflow indicates that a dimension-derived size cannot be represented.
+	ErrSizeOverflow = errors.New("size exceeds supported range")
+	// ErrInvalidImage indicates invalid image bounds, stride, or pixel storage.
+	ErrInvalidImage = errors.New("invalid image layout")
 	// ErrInvalidRGBALength indicates RGBA slice length mismatch.
 	ErrInvalidRGBALength = errors.New("invalid rgba length")
 	// ErrBufferTooSmall indicates a caller-provided destination buffer is too small.

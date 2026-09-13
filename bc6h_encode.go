@@ -71,11 +71,20 @@ func EncodeBC6HFloat32(src []float32, width, height int, signed bool) ([]byte, e
 // EncodeBC6HFloat32WithOptions is EncodeBC6HFloat32 with explicit encode options
 // and the same input normalization.
 func EncodeBC6HFloat32WithOptions(src []float32, width, height int, signed bool, opts *EncodeOptions) ([]byte, error) {
-	if len(src) != width*height*3 {
+	floatCount, _, _, _, err := checkedHDRSizes(width, height, 4)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(src) != floatCount {
 		return nil, ErrInvalidHDRSliceLength
 	}
 
-	h := make([]uint16, len(src))
+	if _, err := checkedMulInt(floatCount, 2); err != nil {
+		return nil, err
+	}
+
+	h := make([]uint16, floatCount)
 	for i, v := range src {
 		h[i] = float32ToFloat16(v)
 	}
@@ -1140,18 +1149,16 @@ func encodeRangeBC6H(src []uint16, dst []byte, width, height, bx, start, end int
 // encodeBlocksBC6H is the internal parallel dispatcher for BC6H encoding.
 // It splits the block grid into per-worker ranges and calls encodeRangeBC6H on each.
 func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *EncodeOptions) ([]byte, error) {
-	if width <= 0 || height <= 0 {
-		return nil, ErrInvalidDimensions
+	halfCount, bx, total, outputSize, err := checkedHDRSizes(width, height, 2)
+	if err != nil {
+		return nil, err
 	}
 
-	if len(src) != width*height*3 {
+	if len(src) != halfCount {
 		return nil, ErrInvalidHDRSliceLength
 	}
 
-	bx := (width + 3) / 4
-	by := (height + 3) / 4
-	total := bx * by
-	dst := make([]byte, total*16)
+	dst := make([]byte, outputSize)
 
 	quality := QualityLevelBalanced
 	workers := runtime.GOMAXPROCS(0)
@@ -1170,7 +1177,7 @@ func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *Encode
 		workers = total
 	}
 
-	if workers <= 1 || total < 256*workers {
+	if !shouldParallelizeBlocks(total, workers) {
 		encodeRangeBC6H(src, dst, width, height, bx, 0, total, signed, quality)
 
 		return dst, nil
@@ -1181,8 +1188,7 @@ func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *Encode
 	wg.Add(workers)
 
 	for w := 0; w < workers; w++ {
-		s := (total * w) / workers
-		e := (total * (w + 1)) / workers
+		s, e := splitBlockRange(total, workers, w)
 
 		go func(s, e int) {
 			defer wg.Done()
@@ -1192,8 +1198,6 @@ func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *Encode
 	}
 
 	wg.Wait()
-
-	_ = by
 
 	return dst, nil
 }

@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning][].
   and infinities clamp to finite half-float values.
 * Correct BC6H endpoint quantization and clamp fitted endpoints
   to the finite input range before encoding.
+* Check dimension-derived sizes before image and HDR allocations,
+  and reject invalid image layouts or DDS/KTX header conversions.
 
 ## [0.7.0][] - 2026-08-02
 

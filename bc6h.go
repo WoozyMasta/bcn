@@ -33,12 +33,25 @@ func DecodeBC6HFloat32(data []byte, width, height int, signed bool) ([]float32, 
 
 // DecodeBC6HFloat32WithOptions is DecodeBC6HFloat32 with explicit decode options.
 func DecodeBC6HFloat32WithOptions(data []byte, width, height int, signed bool, opts *DecodeOptions) ([]float32, error) {
+	sampleCount, _, _, compressedSize, err := checkedHDRSizes(width, height, 4)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := checkedMulInt(sampleCount, 2); err != nil {
+		return nil, err
+	}
+
+	if len(data) < compressedSize {
+		return nil, ErrInsufficientData
+	}
+
 	h, err := decodeBlocksBC6H(data, width, height, signed, opts)
 	if err != nil {
 		return nil, err
 	}
 
-	f := make([]float32, len(h))
+	f := make([]float32, sampleCount)
 	for i, v := range h {
 		f[i] = float16ToFloat32(v)
 	}
@@ -48,21 +61,16 @@ func DecodeBC6HFloat32WithOptions(data []byte, width, height int, signed bool, o
 
 // decodeBlocksBC6H is the internal parallel dispatcher for BC6H decoding.
 func decodeBlocksBC6H(data []byte, width, height int, signed bool, opts *DecodeOptions) ([]uint16, error) {
-	if width <= 0 || height <= 0 {
-		return nil, ErrInvalidDimensions
+	halfCount, bx, totalBlocks, compressedSize, err := checkedHDRSizes(width, height, 2)
+	if err != nil {
+		return nil, err
 	}
 
-	bx := (width + 3) / 4
-	by := (height + 3) / 4
-	totalBlocks := bx * by
-
-	if len(data) < totalBlocks*16 {
+	if len(data) < compressedSize {
 		return nil, ErrInsufficientData
 	}
 
-	_ = by
-
-	out := make([]uint16, width*height*3)
+	out := make([]uint16, halfCount)
 
 	workers := runtime.GOMAXPROCS(0)
 	if opts != nil && opts.Workers > 0 {
@@ -73,7 +81,7 @@ func decodeBlocksBC6H(data []byte, width, height int, signed bool, opts *DecodeO
 		workers = totalBlocks
 	}
 
-	if workers <= 1 || totalBlocks < 256*workers {
+	if !shouldParallelizeBlocks(totalBlocks, workers) {
 		decodeRangeBC6H(data, out, width, height, bx, 0, totalBlocks, signed)
 
 		return out, nil
@@ -84,8 +92,7 @@ func decodeBlocksBC6H(data []byte, width, height int, signed bool, opts *DecodeO
 	wg.Add(workers)
 
 	for w := 0; w < workers; w++ {
-		start := (totalBlocks * w) / workers
-		end := (totalBlocks * (w + 1)) / workers
+		start, end := splitBlockRange(totalBlocks, workers, w)
 
 		go func(s, e int) {
 			defer wg.Done()

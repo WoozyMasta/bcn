@@ -107,6 +107,8 @@ type DDSHeaderDX10 struct {
 }
 
 // CreateDDSHeaderRGBA8 creates a DDS header for RGBA8 (byte order R,G,B,A).
+// width and height must be positive, and width must not exceed 2^32/4-1
+// so the pitch field is representable.
 func CreateDDSHeaderRGBA8(width, height, mipMapCount uint32) *DDSHeader {
 	flags := uint32(DDSFlagCaps | DDSFlagHeight | DDSFlagWidth | DDSFlagPixelFormat | DDSFlagPitch)
 	if mipMapCount > 0 {

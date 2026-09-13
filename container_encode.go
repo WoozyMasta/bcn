@@ -14,11 +14,19 @@ func encodeFacesWithOptions(images []image.Image, format Format, opts *EncodeOpt
 	}
 
 	options := normalizeEncodeOptions(opts)
-	width := images[0].Bounds().Dx()
-	height := images[0].Bounds().Dy()
+
+	_, width, height, _, _, err := checkedImageLayout(images[0])
+	if err != nil {
+		return nil, 0, 0, err
+	}
 
 	for _, img := range images[1:] {
-		if img.Bounds().Dx() != width || img.Bounds().Dy() != height {
+		_, imageWidth, imageHeight, _, _, err := checkedImageLayout(img)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+
+		if imageWidth != width || imageHeight != height {
 			return nil, 0, 0, ErrFacesDifferentDimensions
 		}
 	}

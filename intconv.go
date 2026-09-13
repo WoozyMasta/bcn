@@ -6,17 +6,20 @@ package bcn
 
 import "math"
 
-// u32 converts int to uint32 and panics on overflow to keep callers strict.
-func u32(v int) uint32 {
+// uint32FromInt converts an int when it is representable in a 32-bit header field.
+func uint32FromInt(v int) (uint32, error) {
 	if v < 0 || uint64(v) > math.MaxUint32 {
-		panic("int out of uint32 range")
+		return 0, ErrSizeOverflow
 	}
 
-	// #nosec G115 // bounds checked above.
-	return uint32(v)
+	return uint32(v), nil
 }
 
-// u32len is a semantic alias for converting non-negative lengths to uint32.
-func u32len(v int) uint32 {
-	return u32(v)
+// intFromUint32 converts a header size only when it is representable as int.
+func intFromUint32(v uint32) (int, error) {
+	if uint64(v) > uint64(maxIntValue) {
+		return 0, ErrSizeOverflow
+	}
+
+	return int(v), nil
 }

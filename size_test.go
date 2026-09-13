@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 WoozyMasta
+// Source: https://github.com/woozymasta/bcn
+
+package bcn
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"image"
+	"image/color"
+	"math"
+	"testing"
+)
+
+// boundsImage reports caller-provided bounds without allocating pixel storage.
+type boundsImage struct {
+	bounds image.Rectangle
+}
+
+// TestPublicSizeArithmeticRejectsOverflow covers image sizes that wrap to zero.
+func TestPublicSizeArithmeticRejectsOverflow(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	width := maxInt/2 + 1
+
+	const height = 4
+
+	tests := []struct {
+		name string
+		call func() error
+	}{
+		{
+			name: "compressed encode",
+			call: func() error {
+				_, err := EncodeBC1(nil, width, height)
+
+				return err
+			},
+		},
+		{
+			name: "raw encode",
+			call: func() error {
+				_, err := encodeBlocksWithOptions(nil, width, height, FormatRGB8, nil)
+
+				return err
+			},
+		},
+		{
+			name: "compressed decode",
+			call: func() error {
+				_, err := DecodeBC1(nil, width, height)
+
+				return err
+			},
+		},
+		{
+			name: "raw decode",
+			call: func() error {
+				_, err := decodeBlocks(nil, width, height, FormatRGB8)
+
+				return err
+			},
+		},
+		{
+			name: "image decode",
+			call: func() error {
+				_, err := DecodeImage(nil, width, height, FormatBC1)
+
+				return err
+			},
+		},
+		{
+			name: "image decode into",
+			call: func() error {
+				_, err := DecodeImageInto(nil, nil, width, height, FormatBC1, nil)
+
+				return err
+			},
+		},
+		{
+			name: "HDR encode",
+			call: func() error {
+				_, err := EncodeBC6H(nil, width, height, false)
+
+				return err
+			},
+		},
+		{
+			name: "HDR FP32 encode",
+			call: func() error {
+				_, err := EncodeBC6HFloat32(nil, width, height, false)
+
+				return err
+			},
+		},
+		{
+			name: "HDR decode",
+			call: func() error {
+				_, err := DecodeBC6H(nil, width, height, false)
+
+				return err
+			},
+		},
+		{
+			name: "HDR FP32 decode",
+			call: func() error {
+				_, err := DecodeBC6HFloat32(nil, width, height, false)
+
+				return err
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := callWithoutPanic(t, test.call)
+			if !errors.Is(err, ErrSizeOverflow) {
+				t.Fatalf("error = %v, want ErrSizeOverflow", err)
+			}
+		})
+	}
+}
+
+// TestImageEncodingRejectsInvalidLayouts ensures error-returning image APIs validate before copying.
+func TestImageEncodingRejectsInvalidLayouts(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	minInt := -maxInt - 1
+
+	var typedNil *image.NRGBA
+
+	tests := []struct {
+		name string
+		img  image.Image
+		want error
+	}{
+		{name: "nil image", want: ErrInvalidImage},
+		{name: "typed nil image", img: typedNil, want: ErrInvalidImage},
+		{
+			name: "overflowing rectangle",
+			img:  boundsImage{bounds: image.Rect(minInt, 0, maxInt, 1)},
+			want: ErrSizeOverflow,
+		},
+		{
+			name: "short NRGBA stride",
+			img: &image.NRGBA{
+				Pix:    make([]byte, 4),
+				Stride: 1,
+				Rect:   image.Rect(0, 0, 2, 2),
+			},
+			want: ErrInvalidImage,
+		},
+		{
+			name: "short NRGBA pixels",
+			img: &image.NRGBA{
+				Pix:    make([]byte, 4),
+				Stride: 8,
+				Rect:   image.Rect(0, 0, 2, 2),
+			},
+			want: ErrInvalidImage,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, _, err := EncodeImageWithOptions(test.img, FormatBC1, nil)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("EncodeImageWithOptions error = %v, want %v", err, test.want)
+			}
+
+			dst := bytes.Repeat([]byte{0xa5}, 64)
+			before := bytes.Clone(dst)
+			_, _, _, err = EncodeImageInto(dst, test.img, FormatBC1, nil)
+
+			if !errors.Is(err, test.want) {
+				t.Fatalf("EncodeImageInto error = %v, want %v", err, test.want)
+			}
+
+			if !bytes.Equal(dst, before) {
+				t.Fatal("EncodeImageInto modified dst on validation error")
+			}
+		})
+	}
+}
+
+// TestDecodeImageValidatesPayloadBeforeReusingDestination ensures validation errors do not mutate dst.
+func TestDecodeImageValidatesPayloadBeforeReusingDestination(t *testing.T) {
+	dst := &image.NRGBA{
+		Pix:    bytes.Repeat([]byte{0xa5}, 64),
+		Stride: 16,
+		Rect:   image.Rect(3, 5, 7, 9),
+	}
+	beforePix := bytes.Clone(dst.Pix)
+	beforeRect := dst.Rect
+	beforeStride := dst.Stride
+
+	got, err := DecodeImageInto(dst, nil, 4, 4, FormatBC1, nil)
+	if got != nil {
+		t.Fatalf("DecodeImageInto returned image %p, want nil", got)
+	}
+
+	if !errors.Is(err, ErrInsufficientData) {
+		t.Fatalf("DecodeImageInto error = %v, want ErrInsufficientData", err)
+	}
+
+	if !bytes.Equal(dst.Pix, beforePix) || dst.Rect != beforeRect || dst.Stride != beforeStride {
+		t.Fatal("DecodeImageInto modified dst before rejecting payload")
+	}
+}
+
+// TestRawDecodeAllowsTrailingData preserves the raw decode length contract.
+func TestRawDecodeAllowsTrailingData(t *testing.T) {
+	decoded, err := decodeBlocks(make([]byte, 4*4*3+1), 4, 4, FormatRGB8)
+	if err != nil {
+		t.Fatalf("decodeBlocks returned error: %v", err)
+	}
+
+	if len(decoded) != 4*4*4 {
+		t.Fatalf("decoded length = %d, want %d", len(decoded), 4*4*4)
+	}
+}
+
+// TestBlockRangePartitioningAvoidsProductOverflow covers extreme totals and worker counts.
+func TestBlockRangePartitioningAvoidsProductOverflow(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	if shouldParallelizeBlocks(maxInt, maxInt) {
+		t.Fatal("shouldParallelizeBlocks accepted a worker count below its per-worker threshold")
+	}
+
+	start, end := splitBlockRange(maxInt, 3, 2)
+	if start < 0 || end < start || end != maxInt {
+		t.Fatalf("splitBlockRange(MaxInt, 3, 2) = [%d, %d), want a valid final range ending at MaxInt", start, end)
+	}
+
+	start, end = splitBlockRange(maxInt, maxInt, maxInt-1)
+	if start != maxInt-1 || end != maxInt {
+		t.Fatalf("splitBlockRange(MaxInt, MaxInt, MaxInt-1) = [%d, %d), want [%d, %d)", start, end, maxInt-1, maxInt)
+	}
+}
+
+// TestBlockDecoderValidatesDstBeforeWriting checks the destination length guard.
+func TestBlockDecoderValidatesDstBeforeWriting(t *testing.T) {
+	dst := bytes.Repeat([]byte{0xa5}, 63)
+	data := make([]byte, 8)
+
+	err := decodeBlocksInto(dst, data, 4, 4, FormatBC1, nil)
+	if err == nil {
+		t.Fatal("decodeBlocksInto returned no error for a short destination")
+	}
+
+	if !bytes.Equal(dst, bytes.Repeat([]byte{0xa5}, len(dst))) {
+		t.Fatal("decodeBlocksInto modified dst on validation error")
+	}
+}
+
+// TestContainerWritersRejectUnrepresentableDimensions checks uint32 header conversions.
+func TestContainerWritersRejectUnrepresentableDimensions(t *testing.T) {
+	if uint64(int(^uint(0)>>1)) <= math.MaxUint32 {
+		t.Skip("int cannot represent a value above uint32 on this architecture")
+	}
+
+	width64 := uint64(math.MaxUint32)
+	width64++
+	width := int(width64)
+	face := Face{Mipmaps: [][]byte{nil}}
+	tests := []struct {
+		name  string
+		write func(*bytes.Buffer) error
+	}{
+		{
+			name: "DDS",
+			write: func(dst *bytes.Buffer) error {
+				return (&DDS{Format: FormatBC1, Width: width, Height: 1, Faces: []Face{face}}).Write(dst)
+			},
+		},
+		{
+			name: "KTX",
+			write: func(dst *bytes.Buffer) error {
+				return (&KTX{Format: FormatBC1, Width: width, Height: 1, Faces: []Face{face}}).Write(dst)
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var dst bytes.Buffer
+
+			err := callWithoutPanic(t, func() error { return test.write(&dst) })
+
+			if !errors.Is(err, ErrSizeOverflow) {
+				t.Fatalf("writer error = %v, want ErrSizeOverflow", err)
+			}
+
+			if dst.Len() != 0 {
+				t.Fatalf("writer wrote %d bytes before rejecting dimensions", dst.Len())
+			}
+		})
+	}
+}
+
+// TestContainerReadersRejectDimensionsThatDoNotFitInt checks header conversion on 32-bit systems.
+func TestContainerReadersRejectDimensionsThatDoNotFitInt(t *testing.T) {
+	if uint64(int(^uint(0)>>1)) >= math.MaxUint32 {
+		t.Skip("int can represent every uint32 dimension")
+	}
+
+	t.Run("DDS", func(t *testing.T) {
+		var data bytes.Buffer
+
+		if err := binary.Write(&data, binary.LittleEndian, uint32(DDSMagic)); err != nil {
+			t.Fatalf("write DDS magic: %v", err)
+		}
+
+		if err := binary.Write(&data, binary.LittleEndian, CreateDDSHeaderRGBA8(math.MaxUint32, 1, 1)); err != nil {
+			t.Fatalf("write DDS header: %v", err)
+		}
+
+		_, err := ReadDDS(&data)
+		if !errors.Is(err, ErrSizeOverflow) {
+			t.Fatalf("ReadDDS error = %v, want ErrSizeOverflow", err)
+		}
+	})
+
+	t.Run("KTX", func(t *testing.T) {
+		header := KTXHeader{
+			Identifier:           KTXIdentifier,
+			Endianness:           KTXEndianness,
+			GlType:               KTXGLUnsignedByte,
+			GlTypeSize:           1,
+			GlFormat:             KTXGLRGBA,
+			GlInternalFormat:     KTXGLRGBA8,
+			GlBaseInternalFormat: KTXGLRGBA,
+			PixelWidth:           math.MaxUint32,
+			PixelHeight:          1,
+			NumberOfFaces:        1,
+			NumberOfMipmapLevels: 1,
+		}
+
+		var data bytes.Buffer
+
+		if err := binary.Write(&data, binary.LittleEndian, &header); err != nil {
+			t.Fatalf("write KTX header: %v", err)
+		}
+
+		_, err := ReadKTX(&data)
+		if !errors.Is(err, ErrSizeOverflow) {
+			t.Fatalf("ReadKTX error = %v, want ErrSizeOverflow", err)
+		}
+	})
+}
+
+// TestKTXWriterValidatesRawMipBeforeWriting protects against a partial header on invalid sizes.
+func TestKTXWriterValidatesRawMipBeforeWriting(t *testing.T) {
+	k := &KTX{
+		Format: FormatRGBA8,
+		Width:  2,
+		Height: 2,
+		Faces: []Face{{
+			Mipmaps: [][]byte{make([]byte, 4)},
+		}},
+	}
+
+	var dst bytes.Buffer
+
+	err := k.Write(&dst)
+
+	if !errors.Is(err, ErrMipmapSizeMismatch) {
+		t.Fatalf("KTX.Write error = %v, want ErrMipmapSizeMismatch", err)
+	}
+
+	if dst.Len() != 0 {
+		t.Fatalf("KTX.Write wrote %d bytes before rejecting the mip size", dst.Len())
+	}
+}
+
+// requireErrorWithoutPanic fails when a size validation path panics or accepts the input.
+// callWithoutPanic returns the function error and fails the current test on panic.
+func callWithoutPanic(t *testing.T, call func() error) (err error) {
+	t.Helper()
+
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			t.Fatalf("call panicked: %v", recovered)
+		}
+	}()
+
+	return call()
+}
+
+// ColorModel returns NRGBA for boundsImage.
+func (i boundsImage) ColorModel() color.Model {
+	return color.NRGBAModel
+}
+
+// Bounds returns the configured rectangle.
+func (i boundsImage) Bounds() image.Rectangle {
+	return i.bounds
+}
+
+// At returns an opaque black sample.
+func (boundsImage) At(int, int) color.Color {
+	return color.NRGBA{A: 255}
+}

@@ -7,6 +7,7 @@ package bcn
 import (
 	"image"
 	"image/color"
+	"reflect"
 )
 
 // EncodeImage encodes an image.Image into BCn blocks using default options.
@@ -24,7 +25,11 @@ func EncodeImageWithOptions(img image.Image, format Format, opts *EncodeOptions)
 		return nil, 0, 0, err
 	}
 
-	rgba, width, height := imageToTightRGBA(img)
+	rgba, width, height, err := imageToTightRGBA(img)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+
 	data, err := encodeBlocksWithOptions(rgba, width, height, format, opts)
 
 	return data, width, height, err
@@ -40,7 +45,10 @@ func EncodeImageInto(dst []byte, img image.Image, format Format, opts *EncodeOpt
 		return nil, 0, 0, err
 	}
 
-	rgba, width, height := imageToTightRGBA(img)
+	rgba, width, height, err := imageToTightRGBA(img)
+	if err != nil {
+		return nil, 0, 0, err
+	}
 
 	n, err := encodedBlocksSize(rgba, width, height, format)
 	if err != nil {
@@ -71,13 +79,14 @@ func DecodeImageWithOptions(data []byte, width, height int, format Format, opts 
 		return nil, err
 	}
 
-	if width <= 0 || height <= 0 {
-		return nil, ErrInvalidDimensions
+	outSize, sourceSize, err := checkedDecodeSizes(data, width, height, format)
+	if err != nil {
+		return nil, err
 	}
 
 	// Decode straight into the destination Pix to skip a second width*height*4 allocation and copy.
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))
-	if err := decodeBlocksInto(img.Pix, data, width, height, format, opts); err != nil {
+	if err := decodeBlocksIntoSized(img.Pix, data, width, height, format, opts, outSize, sourceSize); err != nil {
 		return nil, err
 	}
 
@@ -100,22 +109,21 @@ func DecodeImageInto(
 		return nil, err
 	}
 
-	if width <= 0 || height <= 0 {
-		return nil, ErrInvalidDimensions
+	outSize, sourceSize, err := checkedDecodeSizes(data, width, height, format)
+	if err != nil {
+		return nil, err
 	}
-
-	need := width * height * 4
 
 	var pix []byte
 
-	if dst != nil && cap(dst.Pix) >= need {
-		pix = dst.Pix[:need]
+	if dst != nil && cap(dst.Pix) >= outSize {
+		pix = dst.Pix[:outSize]
 	} else {
-		pix = make([]byte, need)
+		pix = make([]byte, outSize)
 	}
 
 	img := &image.NRGBA{Pix: pix, Stride: width * 4, Rect: image.Rect(0, 0, width, height)}
-	if err := decodeBlocksInto(img.Pix, data, width, height, format, opts); err != nil {
+	if err := decodeBlocksIntoSized(img.Pix, data, width, height, format, opts, outSize, sourceSize); err != nil {
 		return nil, err
 	}
 
@@ -123,7 +131,8 @@ func DecodeImageInto(
 }
 
 // AsNRGBA converts a slice of RGBA bytes into an image.NRGBA without copying.
-// The caller must ensure the slice length is width*height*4.
+// The caller must provide positive dimensions whose RGBA byte size fits in int,
+// and a slice with at least that many bytes.
 func AsNRGBA(rgba []byte, width, height int) *image.NRGBA {
 	return &image.NRGBA{
 		Pix:    rgba,
@@ -133,6 +142,7 @@ func AsNRGBA(rgba []byte, width, height int) *image.NRGBA {
 }
 
 // SolidImage returns a solid-color NRGBA image for tests and examples.
+// width and height must be positive and their RGBA byte size must fit in int.
 func SolidImage(width, height int, c color.NRGBA) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))
 
@@ -149,24 +159,146 @@ func SolidImage(width, height int, c color.NRGBA) *image.NRGBA {
 	return img
 }
 
-// imageToTightRGBA returns the image pixels as a tight width*height*4 NRGBA buffer.
-// An already-tight, origin-anchored *image.NRGBA is read in place (no copy);
-// otherwise a fresh buffer is allocated and filled row by row.
-func imageToTightRGBA(img image.Image) (rgba []byte, width, height int) {
-	nrgba := toNRGBA(img)
-	b := nrgba.Bounds()
-	width = b.Dx()
-	height = b.Dy()
-
-	if nrgba.Rect.Min.X == 0 && nrgba.Rect.Min.Y == 0 && nrgba.Stride == width*4 && len(nrgba.Pix) >= width*height*4 {
-		return nrgba.Pix[: width*height*4 : width*height*4], width, height
+// imageToTightRGBA returns image pixels as a tight width*height*4 buffer.
+// An already-tight, origin-anchored NRGBA image is read in place.
+func imageToTightRGBA(img image.Image) (rgba []byte, width, height int, err error) {
+	bounds, width, height, byteSize, rowBytes, err := checkedImageLayout(img)
+	if err != nil {
+		return nil, 0, 0, err
 	}
 
-	rgba = make([]byte, width*height*4)
+	switch source := img.(type) {
+	case *image.NRGBA:
+		if err := validateImagePix(source.Stride, len(source.Pix), rowBytes, height); err != nil {
+			return nil, 0, 0, err
+		}
+
+		if source.Rect.Min.X == 0 && source.Rect.Min.Y == 0 && source.Stride == rowBytes {
+			return source.Pix[:byteSize:byteSize], width, height, nil
+		}
+
+		rgba = make([]byte, byteSize)
+
+		for y := range height {
+			srcOffset := source.PixOffset(bounds.Min.X, bounds.Min.Y+y)
+			copy(rgba[y*rowBytes:(y+1)*rowBytes], source.Pix[srcOffset:srcOffset+rowBytes])
+		}
+
+		return rgba, width, height, nil
+
+	case *image.RGBA:
+		if err := validateImagePix(source.Stride, len(source.Pix), rowBytes, height); err != nil {
+			return nil, 0, 0, err
+		}
+
+		rgba = make([]byte, byteSize)
+
+		for y := range height {
+			srcOffset := source.PixOffset(bounds.Min.X, bounds.Min.Y+y)
+			copy(rgba[y*rowBytes:(y+1)*rowBytes], source.Pix[srcOffset:srcOffset+rowBytes])
+		}
+
+		return rgba, width, height, nil
+	}
+
+	rgba = make([]byte, byteSize)
+
 	for y := range height {
-		src := nrgba.Pix[nrgba.PixOffset(b.Min.X, b.Min.Y+y):]
-		copy(rgba[y*width*4:(y+1)*width*4], src[:width*4])
+		for x := range width {
+			r, g, b, a := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+			offset := (y*width + x) * 4
+			rgba[offset+0] = clampU8(int(r >> 8))
+			rgba[offset+1] = clampU8(int(g >> 8))
+			rgba[offset+2] = clampU8(int(b >> 8))
+			rgba[offset+3] = clampU8(int(a >> 8))
+		}
 	}
 
-	return rgba, width, height
+	return rgba, width, height, nil
+}
+
+// checkedImageLayout validates image bounds and known pixel-buffer layouts.
+func checkedImageLayout(img image.Image) (
+	bounds image.Rectangle,
+	width, height, byteSize, rowBytes int,
+	err error,
+) {
+	if isNilImage(img) {
+		return image.Rectangle{}, 0, 0, 0, 0, ErrInvalidImage
+	}
+
+	bounds = img.Bounds()
+
+	width, err = checkedPositiveDifference(bounds.Max.X, bounds.Min.X)
+	if err != nil {
+		return image.Rectangle{}, 0, 0, 0, 0, err
+	}
+
+	height, err = checkedPositiveDifference(bounds.Max.Y, bounds.Min.Y)
+	if err != nil {
+		return image.Rectangle{}, 0, 0, 0, 0, err
+	}
+
+	byteSize, err = checkedPixelBytes(width, height, 4)
+	if err != nil {
+		return image.Rectangle{}, 0, 0, 0, 0, err
+	}
+
+	rowBytes, err = checkedMulInt(width, 4)
+	if err != nil {
+		return image.Rectangle{}, 0, 0, 0, 0, err
+	}
+
+	switch source := img.(type) {
+	case *image.NRGBA:
+		err = validateImagePix(source.Stride, len(source.Pix), rowBytes, height)
+
+	case *image.RGBA:
+		err = validateImagePix(source.Stride, len(source.Pix), rowBytes, height)
+	}
+
+	if err != nil {
+		return image.Rectangle{}, 0, 0, 0, 0, err
+	}
+
+	return bounds, width, height, byteSize, rowBytes, nil
+}
+
+// validateImagePix verifies a concrete image's row layout and backing slice.
+func validateImagePix(stride, pixLength, rowBytes, height int) error {
+	if stride < rowBytes || stride < 0 {
+		return ErrInvalidImage
+	}
+
+	lastRow, err := checkedMulInt(height-1, stride)
+	if err != nil {
+		return err
+	}
+
+	need, err := checkedAddInt(lastRow, rowBytes)
+	if err != nil {
+		return err
+	}
+
+	if need > pixLength {
+		return ErrInvalidImage
+	}
+
+	return nil
+}
+
+// isNilImage detects nil values stored in an image.Image interface.
+func isNilImage(img image.Image) bool {
+	if img == nil {
+		return true
+	}
+
+	value := reflect.ValueOf(img)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+
+	default:
+		return false
+	}
 }

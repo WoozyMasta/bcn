@@ -20,14 +20,18 @@ var (
 )
 
 // GenerateMipmaps builds a full mip chain from the input image.
+//
 // If useSRGB is true, RGB is averaged in linear space and converted back to sRGB.
+// img must be non-nil, have positive representable bounds, and valid pixel storage.
 func GenerateMipmaps(img image.Image, useSRGB bool) []*image.NRGBA {
 	return GenerateMipmapsN(img, 0, useSRGB)
 }
 
 // GenerateMipmapsN builds a mip chain from the input image with an optional level limit.
+//
 // maxMipmaps <= 0 builds a full chain, maxMipmaps == 1 returns only the base level.
 // If useSRGB is true, RGB is averaged in linear space and converted back to sRGB.
+// img must be non-nil, have positive representable bounds, and valid pixel storage.
 func GenerateMipmapsN(img image.Image, maxMipmaps int, useSRGB bool) []*image.NRGBA {
 	base := toNRGBA(img)
 	w := base.Rect.Dx()
@@ -58,10 +62,12 @@ func GenerateMipmapsN(img image.Image, maxMipmaps int, useSRGB bool) []*image.NR
 }
 
 // GenerateMipmapsInto builds a mip chain reusing the buffers in dst across calls.
+//
 // Level 0 is the input image itself (not copied);
 // levels 1..N-1 reuse the matching dst[i] Pix buffer when large enough, otherwise allocate.
 // Pass the returned slice back on the next call to reuse buffers across images of varying sizes.
 // The chain is identical to GenerateMipmapsN.
+// img must be non-nil, have positive representable bounds, and valid pixel storage.
 func GenerateMipmapsInto(dst []*image.NRGBA, img image.Image, maxMipmaps int, useSRGB bool) []*image.NRGBA {
 	base := toNRGBA(img)
 	w := base.Rect.Dx()

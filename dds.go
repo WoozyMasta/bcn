@@ -86,13 +86,59 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 		}
 	}
 
-	mipCount := max(int(header.MipMapCount), 1)
-	width := int(header.Width)
-	height := int(header.Height)
+	width, err := intFromUint32(header.Width)
+	if err != nil {
+		return nil, err
+	}
+
+	height, err := intFromUint32(header.Height)
+	if err != nil {
+		return nil, err
+	}
+
+	mipCount, err := intFromUint32(header.MipMapCount)
+	if err != nil {
+		return nil, err
+	}
+
+	mipCount = max(mipCount, 1)
+
+	if width <= 0 || height <= 0 {
+		return nil, ErrInvalidDimensions
+	}
+
 	faceCount := 1
 
 	if header.Caps2&DDSCaps2Cubemap != 0 {
 		faceCount = 6
+	}
+
+	var faceBytes int
+
+	w, h := width, height
+
+	for range mipCount {
+		size, err := mipSize(format, w, h)
+		if err != nil {
+			return nil, err
+		}
+
+		faceBytes, err = checkedAddInt(faceBytes, size)
+		if err != nil {
+			return nil, err
+		}
+
+		if w > 1 {
+			w >>= 1
+		}
+
+		if h > 1 {
+			h >>= 1
+		}
+	}
+
+	if _, err := checkedMulInt(faceBytes, faceCount); err != nil {
+		return nil, err
 	}
 
 	faces := make([]Face, faceCount)
@@ -102,7 +148,11 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 		mips := make([][]byte, mipCount)
 
 		for i := range mipCount {
-			size := mipSize(format, w, h)
+			size, err := mipSize(format, w, h)
+			if err != nil {
+				return nil, err
+			}
+
 			buf := make([]byte, size)
 
 			if _, err := io.ReadFull(r, buf); err != nil {
@@ -143,6 +193,16 @@ func (d *DDS) Write(w io.Writer) error {
 		return ErrInvalidDimensions
 	}
 
+	width, err := uint32FromInt(d.Width)
+	if err != nil {
+		return err
+	}
+
+	height, err := uint32FromInt(d.Height)
+	if err != nil {
+		return err
+	}
+
 	if !d.Format.isCompressed() {
 		switch d.Format {
 		case FormatRGBA8,
@@ -178,13 +238,43 @@ func (d *DDS) Write(w io.Writer) error {
 		}
 	}
 
+	mipCount, err := uint32FromInt(len(d.Faces[0].Mipmaps))
+	if err != nil {
+		return err
+	}
+
+	var totalPayload int
+
+	for _, face := range d.Faces {
+		for _, mip := range face.Mipmaps {
+			totalPayload, err = checkedAddInt(totalPayload, len(mip))
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	pitch := uint32(0)
+
+	if !d.Format.isCompressed() {
+		pitchBytes, err := checkedMulInt(d.Width, d.Format.blockSize())
+		if err != nil {
+			return err
+		}
+
+		pitch, err = uint32FromInt(pitchBytes)
+		if err != nil {
+			return err
+		}
+	}
+
 	hdr := DDSHeader{}
 	hdr.Size = DDSHeaderSize
 	hdr.Flags = DDSFlagCaps | DDSFlagHeight | DDSFlagWidth | DDSFlagPixelFormat
-	hdr.Width = u32(d.Width)
-	hdr.Height = u32(d.Height)
+	hdr.Width = width
+	hdr.Height = height
 	hdr.Depth = 1
-	hdr.MipMapCount = u32len(len(d.Faces[0].Mipmaps))
+	hdr.MipMapCount = mipCount
 	hdr.Caps = DDSCapsTexture
 
 	if len(d.Faces[0].Mipmaps) > 1 {
@@ -267,7 +357,7 @@ func (d *DDS) Write(w io.Writer) error {
 		hdr.PixelFormat.GBitMask = 0x0000ff00
 		hdr.PixelFormat.BBitMask = 0x00ff0000
 		hdr.PixelFormat.ABitMask = 0xff000000
-		hdr.PitchOrLinearSize = u32(d.Width * 4)
+		hdr.PitchOrLinearSize = pitch
 
 	case FormatBGRA8:
 		hdr.Flags |= DDSFlagPitch
@@ -277,76 +367,76 @@ func (d *DDS) Write(w io.Writer) error {
 		hdr.PixelFormat.GBitMask = 0x0000ff00
 		hdr.PixelFormat.BBitMask = 0x000000ff
 		hdr.PixelFormat.ABitMask = 0xff000000
-		hdr.PitchOrLinearSize = u32(d.Width * 4)
+		hdr.PitchOrLinearSize = pitch
 
 	case FormatBGRX8:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width * 4)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 88 // DXGI_FORMAT_B8G8R8X8_UNORM
 
 	case FormatR8:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 61 // DXGI_FORMAT_R8_UNORM
 
 	case FormatRG8:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width * 2)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 49 // DXGI_FORMAT_R8G8_UNORM
 
 	case FormatRGB10A2:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width * 4)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 24 // DXGI_FORMAT_R10G10B10A2_UNORM
 
 	case FormatR8S:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 63 // DXGI_FORMAT_R8_SNORM
 
 	case FormatRG8S:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width * 2)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 51 // DXGI_FORMAT_R8G8_SNORM
 
 	case FormatA8:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 65 // DXGI_FORMAT_A8_UNORM
 
 	case FormatRGB565:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width * 2)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 85 // DXGI_FORMAT_B5G6R5_UNORM
 
 	case FormatRGBA5551:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width * 2)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 86 // DXGI_FORMAT_B5G5R5A1_UNORM
 
 	case FormatRGBA4444:
 		hdr.Flags |= DDSFlagPitch
 		hdr.PixelFormat.Flags = DDSPFFourCC
 		hdr.PixelFormat.FourCC = makeFourCC('D', 'X', '1', '0')
-		hdr.PitchOrLinearSize = u32(d.Width * 2)
+		hdr.PitchOrLinearSize = pitch
 		dx10Format = 115 // DXGI_FORMAT_B4G4R4A4_UNORM
 
 	case FormatRGB8:
@@ -356,7 +446,7 @@ func (d *DDS) Write(w io.Writer) error {
 		hdr.PixelFormat.RBitMask = 0x000000ff
 		hdr.PixelFormat.GBitMask = 0x0000ff00
 		hdr.PixelFormat.BBitMask = 0x00ff0000
-		hdr.PitchOrLinearSize = u32(d.Width * 3)
+		hdr.PitchOrLinearSize = pitch
 
 	case FormatBGR8:
 		hdr.Flags |= DDSFlagPitch
@@ -365,7 +455,7 @@ func (d *DDS) Write(w io.Writer) error {
 		hdr.PixelFormat.RBitMask = 0x00ff0000
 		hdr.PixelFormat.GBitMask = 0x0000ff00
 		hdr.PixelFormat.BBitMask = 0x000000ff
-		hdr.PitchOrLinearSize = u32(d.Width * 3)
+		hdr.PitchOrLinearSize = pitch
 
 	default:
 		return ErrUnsupportedDDSFormat
@@ -601,7 +691,7 @@ func makeFourCC(a, b, c, d byte) uint32 {
 }
 
 // mipSize computes byte size for one mip level for compressed or raw pixel formats.
-func mipSize(format Format, width, height int) int {
+func mipSize(format Format, width, height int) (int, error) {
 	if width < 1 {
 		width = 1
 	}
@@ -612,11 +702,8 @@ func mipSize(format Format, width, height int) int {
 
 	blockSize := format.blockSize()
 	if format.isCompressed() {
-		bx := (width + 3) / 4
-		by := (height + 3) / 4
-
-		return bx * by * blockSize
+		return checkedCompressedSize(width, height, blockSize)
 	}
 
-	return width * height * blockSize
+	return checkedPixelBytes(width, height, blockSize)
 }

@@ -17,16 +17,13 @@ func decodeBlocks(data []byte, width, height int, format Format) ([]byte, error)
 
 // decodeBlocksWithOptions decodes compressed or uncompressed payload into tight RGBA.
 func decodeBlocksWithOptions(data []byte, width, height int, format Format, opts *DecodeOptions) ([]byte, error) {
-	if err := validateByteFormat(format); err != nil {
+	outSize, sourceSize, err := checkedDecodeSizes(data, width, height, format)
+	if err != nil {
 		return nil, err
 	}
 
-	if width <= 0 || height <= 0 {
-		return nil, ErrInvalidDimensions
-	}
-
-	out := make([]byte, width*height*4)
-	if err := decodeBlocksInto(out, data, width, height, format, opts); err != nil {
+	out := make([]byte, outSize)
+	if err := decodeBlocksIntoSized(out, data, width, height, format, opts, outSize, sourceSize); err != nil {
 		return nil, err
 	}
 
@@ -37,21 +34,58 @@ func decodeBlocksWithOptions(data []byte, width, height int, format Format, opts
 // It lets callers (e.g. image.NRGBA.Pix) skip a second allocation and copy.
 // The decoded bytes are identical to decodeBlocksWithOptions.
 func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *DecodeOptions) error {
-	if err := validateByteFormat(format); err != nil {
+	outSize, sourceSize, err := checkedDecodeSizes(data, width, height, format)
+	if err != nil {
 		return err
 	}
 
-	if width <= 0 || height <= 0 {
-		return ErrInvalidDimensions
+	return decodeBlocksIntoSized(dst, data, width, height, format, opts, outSize, sourceSize)
+}
+
+// checkedDecodeSizes validates dimensions and payload length before output allocation or writes.
+func checkedDecodeSizes(data []byte, width, height int, format Format) (outSize, sourceSize int, err error) {
+	if err := validateByteFormat(format); err != nil {
+		return 0, 0, err
+	}
+
+	outSize, err = checkedPixelBytes(width, height, 4)
+	if err != nil {
+		return 0, 0, err
 	}
 
 	blockSize := format.blockSize()
 
+	if format.isCompressed() {
+		sourceSize, err = checkedCompressedSize(width, height, blockSize)
+	} else {
+		sourceSize, err = checkedPixelBytes(width, height, blockSize)
+	}
+
+	if err != nil {
+		return 0, 0, err
+	}
+
+	if len(data) < sourceSize {
+		return 0, 0, ErrInsufficientData
+	}
+
+	return outSize, sourceSize, nil
+}
+
+// decodeBlocksIntoSized decodes after the input and destination sizes are validated.
+func decodeBlocksIntoSized(
+	dst, data []byte,
+	width, height int,
+	format Format,
+	opts *DecodeOptions,
+	outSize, sourceSize int,
+) error {
+	if len(dst) < outSize {
+		return ErrBufferTooSmall
+	}
+
 	if !format.isCompressed() {
-		expected := width * height * blockSize
-		if len(data) < expected {
-			return ErrInsufficientData
-		}
+		expected := sourceSize
 
 		switch format {
 		case FormatRGBA8:
@@ -203,14 +237,10 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 		}
 	}
 
-	bx := (width + 3) / 4
-	by := (height + 3) / 4
-
-	if len(data) < bx*by*blockSize {
-		return ErrInsufficientData
+	bx, totalBlocks, err := checkedBlockGrid(width, height)
+	if err != nil {
+		return err
 	}
-
-	totalBlocks := bx * by
 
 	workers := runtime.GOMAXPROCS(0)
 	if opts != nil {
@@ -224,8 +254,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 		workers = totalBlocks
 	}
 
-	parallelMinBlocks := 256 * workers
-	if totalBlocks >= parallelMinBlocks && workers > 1 {
+	if shouldParallelizeBlocks(totalBlocks, workers) {
 		// Split block-space into contiguous ranges to keep writes non-overlapping.
 		pool := getDecodePool(workers)
 
@@ -234,8 +263,7 @@ func decodeBlocksInto(dst, data []byte, width, height int, format Format, opts *
 		wg.Add(workers)
 
 		for w := 0; w < workers; w++ {
-			start := (totalBlocks * w) / workers
-			end := (totalBlocks * (w + 1)) / workers
+			start, end := splitBlockRange(totalBlocks, workers, w)
 
 			pool.jobs <- decodeJob{
 				start:  start,
@@ -291,21 +319,22 @@ func encodedBlocksSize(rgba []byte, width, height int, format Format) (int, erro
 		return 0, err
 	}
 
-	if width <= 0 || height <= 0 {
-		return 0, ErrInvalidDimensions
+	inputSize, err := checkedPixelBytes(width, height, 4)
+	if err != nil {
+		return 0, err
 	}
 
 	blockSize := format.blockSize()
 
-	if len(rgba) != width*height*4 {
+	if len(rgba) != inputSize {
 		return 0, ErrInvalidRGBALength
 	}
 
 	if !format.isCompressed() {
-		return width * height * blockSize, nil
+		return checkedPixelBytes(width, height, blockSize)
 	}
 
-	return ((width + 3) / 4) * ((height + 3) / 4) * blockSize, nil
+	return checkedCompressedSize(width, height, blockSize)
 }
 
 // encodeBlocksInto encodes rgba into dst,
@@ -453,9 +482,11 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 	}
 
 	options := normalizeEncodeOptions(opts)
-	bx := (width + 3) / 4
-	by := (height + 3) / 4
-	totalBlocks := bx * by
+
+	bx, totalBlocks, err := checkedBlockGrid(width, height)
+	if err != nil {
+		return err
+	}
 
 	workers := options.Workers
 	if workers == 0 {
@@ -466,8 +497,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 		workers = totalBlocks
 	}
 
-	parallelMinBlocks := 256 * workers
-	if totalBlocks >= parallelMinBlocks && workers > 1 {
+	if shouldParallelizeBlocks(totalBlocks, workers) {
 		// Encode worker ranges directly into preallocated output block slices.
 		pool := getEncodePool(workers)
 
@@ -476,8 +506,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 		wg.Add(workers)
 
 		for w := 0; w < workers; w++ {
-			start := (totalBlocks * w) / workers
-			end := (totalBlocks * (w + 1)) / workers
+			start, end := splitBlockRange(totalBlocks, workers, w)
 
 			pool.jobs <- encodeJob{
 				start:   start,
