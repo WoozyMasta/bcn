@@ -318,6 +318,46 @@ func TestEncodeBC6HNoPanic(t *testing.T) {
 	}
 }
 
+// TestEncodeBC6HRandomMixedHDRAllQualities checks finite output at every quality level.
+func TestEncodeBC6HRandomMixedHDRAllQualities(t *testing.T) {
+	// #nosec G404 // seeded test data must be reproducible.
+	rng := rand.New(rand.NewPCG(0xBC6, 2026))
+	src := make([]uint16, 4*4*3)
+
+	for i := range src {
+		exponent := uint16(rng.IntN(31))   // #nosec G115 // IntN keeps the exponent within five bits.
+		mantissa := uint16(rng.IntN(1024)) // #nosec G115 // IntN keeps the mantissa within ten bits.
+		src[i] = exponent<<10 | mantissa
+
+		if rng.IntN(2) != 0 {
+			src[i] |= 0x8000
+		}
+	}
+
+	for _, signed := range []bool{false, true} {
+		for quality := 1; quality <= 10; quality++ {
+			opts := &EncodeOptions{QualityLevel: quality, Workers: 1}
+
+			encoded, err := EncodeBC6HWithOptions(src, 4, 4, signed, opts)
+			if err != nil {
+				t.Fatalf("signed=%v quality=%d encode: %v", signed, quality, err)
+			}
+
+			decoded, err := DecodeBC6H(encoded, 4, 4, signed)
+			if err != nil {
+				t.Fatalf("signed=%v quality=%d decode: %v", signed, quality, err)
+			}
+
+			for i, value := range decoded {
+				if value&0x7C00 == 0x7C00 {
+					t.Fatalf("signed=%v quality=%d pixel=%d decoded non-finite half 0x%04x",
+						signed, quality, i, value)
+				}
+			}
+		}
+	}
+}
+
 // TestEncodeBC6HRoundTrip checks unsigned BC6H encoding and decoding quality.
 func TestEncodeBC6HRoundTrip(t *testing.T) {
 	// Solid-color block: encoder must reproduce the value exactly (MSE=0).
@@ -422,6 +462,220 @@ func TestBC6HSignedBlockErrorIncludesSign(t *testing.T) {
 
 	if got := bc6hBlockError(original, decoded, true); got == 0 {
 		t.Fatal("opposite signed endpoints must have non-zero error")
+	}
+}
+
+// TestBC6HQuantizeSmallUnsignedEndpoints checks that near-zero values do not wrap high.
+func TestBC6HQuantizeSmallUnsignedEndpoints(t *testing.T) {
+	opts := &EncodeOptions{QualityLevel: QualityLevelFast, Workers: 1}
+	values := []uint16{0x0001, 0x0002, 0x0008, 0x0010}
+
+	for _, value := range values {
+		src := make([]uint16, 4*4*3)
+
+		for i := range src {
+			src[i] = value
+		}
+
+		encoded, err := EncodeBC6HWithOptions(src, 4, 4, false, opts)
+		if err != nil {
+			t.Fatalf("EncodeBC6HWithOptions(0x%04x): %v", value, err)
+		}
+
+		decoded, err := DecodeBC6H(encoded, 4, 4, false)
+		if err != nil {
+			t.Fatalf("DecodeBC6H(0x%04x): %v", value, err)
+		}
+
+		if decoded[0] > 0x0010 {
+			t.Errorf("constant 0x%04x decoded as 0x%04x, want near zero", value, decoded[0])
+		}
+	}
+}
+
+// TestBC6HSignedQuantizeUnquantizeRoundTrip checks endpoint inversion near zero.
+func TestBC6HSignedQuantizeUnquantizeRoundTrip(t *testing.T) {
+	for bits := 6; bits <= 12; bits++ {
+		decoded := bc6hUnquantize(-1, bits, true)
+		quantized := bc6hQuantize(decoded, bits, true)
+		got := bc6hUnquantize(quantized, bits, true)
+
+		if got != decoded {
+			t.Errorf("bits=%d: unquantize(quantize(%d)) = %d, want %d",
+				bits, decoded, got, decoded)
+		}
+	}
+}
+
+// TestBC6HQuantizeMatchesUnquantizeOracle checks every endpoint against decoder output.
+func TestBC6HQuantizeMatchesUnquantizeOracle(t *testing.T) {
+	for _, signed := range []bool{false, true} {
+		for bits := 4; bits <= 16; bits++ {
+			qMin, qMax := 0, (1<<uint(bits))-1
+			if signed {
+				qMin = -(1 << uint(bits-1))
+				qMax = (1 << uint(bits-1)) - 1
+			}
+
+			quantized := make([]int, 0, qMax-qMin+1)
+			decoded := make([]int, 0, qMax-qMin+1)
+
+			for q := qMin; q <= qMax; q++ {
+				value := bc6hUnquantize(q, bits, signed)
+				if len(decoded) > 0 && value == decoded[len(decoded)-1] {
+					previous := len(quantized) - 1
+					if absInt(q) < absInt(quantized[previous]) {
+						quantized[previous] = q
+					}
+
+					continue
+				}
+
+				if len(decoded) > 0 && value < decoded[len(decoded)-1] {
+					t.Fatalf("unquantize is not monotonic: signed=%v bits=%d q=%d", signed, bits, q)
+				}
+
+				quantized = append(quantized, q)
+				decoded = append(decoded, value)
+			}
+
+			for value := decoded[0]; value <= decoded[len(decoded)-1]; value++ {
+				want := expectedBC6HQuantizeOracle(value, quantized, decoded)
+				got := bc6hQuantize(value, bits, signed)
+
+				if got != want {
+					t.Fatalf("signed=%v bits=%d value=%d: quantize() = %d, want %d",
+						signed, bits, value, got, want)
+				}
+
+				if fast := bc6hQuantizeInRange(value, bits, signed); fast != want {
+					t.Fatalf("signed=%v bits=%d value=%d: in-range quantize() = %d, want %d",
+						signed, bits, value, fast, want)
+				}
+			}
+
+			for q := qMin; q <= qMax; q++ {
+				value := bc6hUnquantize(q, bits, signed)
+				got := bc6hUnquantize(bc6hQuantize(value, bits, signed), bits, signed)
+
+				if got != value {
+					t.Fatalf("signed=%v bits=%d endpoint=%d: decoded quantize() = %d, want %d",
+						signed, bits, q, got, value)
+				}
+			}
+		}
+	}
+}
+
+// TestBC6HQuantizeSaturatesEndpointRanges checks values outside each decoder range.
+func TestBC6HQuantizeSaturatesEndpointRanges(t *testing.T) {
+	for _, signed := range []bool{false, true} {
+		for _, bits := range []int{4, 6, 10, 12, 15, 16} {
+			minQ, maxQ := 0, (1<<uint(bits))-1
+			if signed {
+				minQ = -(1 << uint(bits-1))
+				maxQ = (1 << uint(bits-1)) - 1
+			}
+
+			minValue := bc6hUnquantize(minQ, bits, signed)
+			maxValue := bc6hUnquantize(maxQ, bits, signed)
+			low := bc6hUnquantize(bc6hQuantize(minValue-1, bits, signed), bits, signed)
+			high := bc6hUnquantize(bc6hQuantize(maxValue+1, bits, signed), bits, signed)
+
+			if low != minValue || high != maxValue {
+				t.Errorf("signed=%v bits=%d: saturated endpoints = (%d, %d), want (%d, %d)",
+					signed, bits, low, high, minValue, maxValue)
+			}
+
+			if !signed && bc6hQuantize(-1, bits, false) < 0 {
+				t.Errorf("unsigned bits=%d: negative value produced a negative endpoint", bits)
+			}
+		}
+	}
+}
+
+// TestBC6HQuantizeEPClampsFiniteEndpoints keeps LSQ fits in the finite input domain.
+func TestBC6HQuantizeEPClampsFiniteEndpoints(t *testing.T) {
+	unsigned := bc6hQuantizeEP([3]int{-1, 0xFFFF, 0x10000}, 16, false)
+	if unsigned != ([3]int{0, 0xFFFF, 0xFFFF}) {
+		t.Fatalf("unsigned endpoint clamp = %v, want [0 65535 65535]", unsigned)
+	}
+
+	unsigned15 := bc6hQuantizeEP([3]int{0x7FFF, 0x8000, 0xFFFF}, 15, false)
+	if unsigned15 != ([3]int{0x7FFF, 0x7FFF, 0x7FFF}) {
+		t.Fatalf("unsigned 15-bit endpoint clamp = %v, want [32767 32767 32767]", unsigned15)
+	}
+
+	signed := bc6hQuantizeEP([3]int{-0x8000, 0x7FFF, 0x8000}, 16, true)
+	if signed != ([3]int{-0x7FFF, 0x7FFF, 0x7FFF}) {
+		t.Fatalf("signed endpoint clamp = %v, want [-32767 32767 32767]", signed)
+	}
+
+	if got := bc6hFinishUnquantize(bc6hUnquantize(-0x8000, 16, true), true); got != 0xFC00 {
+		t.Fatalf("signed 16-bit most-negative artifact = 0x%04x, want -Inf 0xfc00", got)
+	}
+
+	for _, q := range signed {
+		decoded := bc6hFinishUnquantize(bc6hUnquantize(q, 16, true), true)
+		if decoded&0x7C00 == 0x7C00 {
+			t.Errorf("finite signed endpoint %d decoded to non-finite half 0x%04x", q, decoded)
+		}
+	}
+}
+
+// TestBC6HAnchorSwapPreservesQuantizedEndpoints keeps packed codes aligned with endpoints.
+func TestBC6HAnchorSwapPreservesQuantizedEndpoints(t *testing.T) {
+	{
+		var (
+			pq  [16][3]int
+			blk [48]int32
+			idx [16]byte
+			ep0 = [3]int{1, 2, 3}
+			ep1 = [3]int{4, 5, 6}
+			q0  = [3]int{11, 12, 13}
+			q1  = [3]int{14, 15, 16}
+		)
+
+		idx[0] = 0x08
+
+		bc6hSwap1Sub(&pq, &blk, &ep0, &ep1, &q0, &q1, &idx)
+
+		if ep0 != ([3]int{4, 5, 6}) || ep1 != ([3]int{1, 2, 3}) {
+			t.Errorf("one-subset unquantized endpoints were not swapped: %v, %v", ep0, ep1)
+		}
+
+		if q0 != ([3]int{14, 15, 16}) || q1 != ([3]int{11, 12, 13}) {
+			t.Errorf("one-subset quantized endpoints were not swapped: %v, %v", q0, q1)
+		}
+	}
+
+	for _, subset := range []int{0, 1} {
+		var (
+			pq     [16][3]int
+			blk    [48]int32
+			idx    [16]byte
+			ep0    = [3]int{1, 2, 3}
+			ep1    = [3]int{4, 5, 6}
+			q0     = [3]int{11, 12, 13}
+			q1     = [3]int{14, 15, 16}
+			anchor = 0
+		)
+
+		if subset == 1 {
+			anchor = bc6hAnchorIndex2Sub[0]
+		}
+
+		idx[anchor] = 0x04
+
+		bc6hSwap2Sub(&pq, &blk, &ep0, &ep1, &q0, &q1, &idx, 0, subset)
+
+		if ep0 != ([3]int{4, 5, 6}) || ep1 != ([3]int{1, 2, 3}) {
+			t.Errorf("subset %d unquantized endpoints were not swapped: %v, %v", subset, ep0, ep1)
+		}
+
+		if q0 != ([3]int{14, 15, 16}) || q1 != ([3]int{11, 12, 13}) {
+			t.Errorf("subset %d quantized endpoints were not swapped: %v, %v", subset, q0, q1)
+		}
 	}
 }
 
@@ -732,6 +986,45 @@ func expectedBC6HInputNormalization(value uint16, signed bool) uint16 {
 
 	if (!signed && sign != 0) || magnitude == 0 {
 		return 0
+	}
+
+	return value
+}
+
+// expectedBC6HQuantizeOracle selects the closest representable decoder endpoint.
+func expectedBC6HQuantizeOracle(value int, quantized, decoded []int) int {
+	upper := 0
+	for upper < len(decoded) && decoded[upper] < value {
+		upper++
+	}
+
+	if upper == 0 {
+		return quantized[0]
+	}
+
+	if upper == len(decoded) {
+		return quantized[len(quantized)-1]
+	}
+
+	lower := upper - 1
+	lowerDistance := value - decoded[lower]
+	upperDistance := decoded[upper] - value
+
+	if upperDistance < lowerDistance {
+		return quantized[upper]
+	}
+
+	if upperDistance == lowerDistance && absInt(quantized[upper]) < absInt(quantized[lower]) {
+		return quantized[upper]
+	}
+
+	return quantized[lower]
+}
+
+// absInt returns the absolute value of a test endpoint.
+func absInt(value int) int {
+	if value < 0 {
+		return -value
 	}
 
 	return value

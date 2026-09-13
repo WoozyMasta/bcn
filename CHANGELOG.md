@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning][].
   when subnormal values round up to the smallest normal.
 * Normalize BC6H encoder inputs: NaNs and unsigned negatives become zero,
   and infinities clamp to finite half-float values.
+* Correct BC6H endpoint quantization and clamp fitted endpoints
+  to the finite input range before encoding.
 
 ## [0.7.0][] - 2026-08-02
 

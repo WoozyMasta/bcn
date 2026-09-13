@@ -105,56 +105,204 @@ func bc6hPrequantize(h uint16, signed bool) int {
 	return q
 }
 
-// bc6hQuantize compresses a pre-quantized value to the mode's endpoint bit width.
-// Inverse of bc6hUnquantize.
+// bc6hQuantize selects the nearest endpoint under bc6hUnquantize.
+// Ties prefer the endpoint closer to zero.
 func bc6hQuantize(val, bits int, signed bool) int {
-	if !signed {
-		if bits >= 15 {
-			return val
-		}
-
-		if val == 0 {
-			return 0
-		}
-
-		if val == 0xFFFF {
-			return (1 << uint(bits)) - 1
-		}
-
-		return ((val << uint(bits)) - 0x8000) >> 16
+	if bits <= 0 {
+		return 0
 	}
 
+	if bits > 16 {
+		bits = 16
+	}
+
+	if bits < 4 {
+		return bc6hQuantizeNarrowRange(val, bits, signed)
+	}
+
+	if signed && bits >= 16 {
+		if val < -0x8000 {
+			val = -0x8000
+		}
+
+		if val > 0x7FFF {
+			val = 0x7FFF
+		}
+
+		return bc6hQuantizeInRange(val, bits, signed)
+	}
+
+	if signed {
+		if val < -0x7FFF {
+			val = -0x7FFF
+		}
+
+		if val > 0x7FFF {
+			val = 0x7FFF
+		}
+	} else {
+		if val < 0 {
+			val = 0
+		}
+
+		maxValue := 0xFFFF
+		if bits >= 15 {
+			maxValue = (1 << uint(bits)) - 1
+		}
+
+		if val > maxValue {
+			val = maxValue
+		}
+	}
+
+	return bc6hQuantizeInRange(val, bits, signed)
+}
+
+// bc6hQuantizeInRange inverts endpoint values already clamped to the encoder domain.
+func bc6hQuantizeInRange(val, bits int, signed bool) int {
 	if bits >= 16 {
 		return val
 	}
 
-	if val == 0 {
+	if !signed && bits >= 15 {
+		maxQ := (1 << uint(bits)) - 1
+		if val > maxQ {
+			return maxQ
+		}
+
+		return val
+	}
+
+	negative := signed && val < 0
+	if negative {
+		val = -val
+	}
+
+	shift := uint(16 - bits)
+	step := 1 << shift
+	// Interior codes decode at q*step+step/2; the zero and maximum codes
+	// have special decoder values, so their midpoint thresholds differ.
+	if val <= 3*step/4 {
 		return 0
 	}
 
-	if val > 0 {
-		if val == 0x7FFF {
-			return (1 << uint(bits-1)) - 1
+	codeBits := bits
+	maxValue := 0xFFFF
+
+	if signed {
+		codeBits--
+		maxValue = 0x7FFF
+	}
+
+	maxQ := (1 << uint(codeBits)) - 1
+	q := (val - 1) >> shift
+
+	if q == 0 {
+		q = 1
+	}
+
+	if q >= maxQ {
+		q = maxQ - 1
+	}
+
+	if 2*val > 2*maxValue+1-3*(step>>1) {
+		q = maxQ
+	}
+
+	if negative {
+		q = -q
+	}
+
+	return q
+}
+
+// bc6hQuantizeNarrowRange handles widths that no BC6H mode uses.
+func bc6hQuantizeNarrowRange(val, bits int, signed bool) int {
+	minQ := 0
+	maxQ := (1 << uint(bits)) - 1
+
+	if signed {
+		minQ = -(1 << uint(bits-1))
+		maxQ = (1 << uint(bits-1)) - 1
+	}
+
+	minValue := bc6hUnquantize(minQ, bits, signed)
+	maxValue := bc6hUnquantize(maxQ, bits, signed)
+
+	if val < minValue {
+		val = minValue
+	}
+
+	if val > maxValue {
+		val = maxValue
+	}
+
+	bestQ := minQ
+	bestDistance := bc6hEndpointDistance(bc6hUnquantize(bestQ, bits, signed), val)
+
+	for q := minQ + 1; q <= maxQ; q++ {
+		distance := bc6hEndpointDistance(bc6hUnquantize(q, bits, signed), val)
+		if distance < bestDistance ||
+			(distance == bestDistance && absEndpoint(q) < absEndpoint(bestQ)) {
+			bestQ = q
+			bestDistance = distance
 		}
-
-		return ((val << uint(bits-1)) - 0x4000) >> 15
 	}
 
-	v := -val
-	if v == 0x7FFF {
-		return -((1 << uint(bits-1)) - 1)
-	}
-
-	return -(((v << uint(bits-1)) + 0x4000) >> 15)
+	return bestQ
 }
 
 // bc6hQuantizeEP quantizes all three channels of one endpoint.
 func bc6hQuantizeEP(ep [3]int, bits int, signed bool) [3]int {
 	return [3]int{
-		bc6hQuantize(ep[0], bits, signed),
-		bc6hQuantize(ep[1], bits, signed),
-		bc6hQuantize(ep[2], bits, signed),
+		bc6hQuantizeInRange(bc6hClampEndpoint(ep[0], signed), bits, signed),
+		bc6hQuantizeInRange(bc6hClampEndpoint(ep[1], signed), bits, signed),
+		bc6hQuantizeInRange(bc6hClampEndpoint(ep[2], signed), bits, signed),
 	}
+}
+
+// bc6hClampEndpoint bounds encoder fits to the finite pre-quantized input domain.
+func bc6hClampEndpoint(value int, signed bool) int {
+	if signed {
+		if value < -0x7FFF {
+			return -0x7FFF
+		}
+
+		if value > 0x7FFF {
+			return 0x7FFF
+		}
+
+		return value
+	}
+
+	if value < 0 {
+		return 0
+	}
+
+	if value > 0xFFFF {
+		return 0xFFFF
+	}
+
+	return value
+}
+
+// bc6hEndpointDistance returns the absolute distance between decoder endpoints.
+func bc6hEndpointDistance(a, b int) int {
+	distance := a - b
+	if distance < 0 {
+		return -distance
+	}
+
+	return distance
+}
+
+// absEndpoint returns the magnitude of an endpoint code.
+func absEndpoint(value int) int {
+	if value < 0 {
+		return -value
+	}
+
+	return value
 }
 
 // bc6hCreateDelta computes the delta value epT-ep0 masked to deltaBits.
@@ -493,17 +641,29 @@ func bc6hFindIndices2SubGo(pq *[16][3]int, ep0, ep1 [3]int, part, subset int) [1
 
 // bc6hSwap1Sub swaps ep0/ep1 if the anchor index (texel 0) has its MSB set,
 // then re-assigns all indices. blk32 is the SOA block pre-converted by the caller.
-func bc6hSwap1Sub(pq *[16][3]int, blk32 *[48]int32, ep0, ep1 *[3]int, idx *[16]byte) {
+func bc6hSwap1Sub(
+	pq *[16][3]int,
+	blk32 *[48]int32,
+	ep0, ep1, q0, q1 *[3]int,
+	idx *[16]byte,
+) {
 	if idx[0]&0x08 == 0 {
 		return
 	}
 
 	*ep0, *ep1 = *ep1, *ep0
+	*q0, *q1 = *q1, *q0
 	*idx = bc6hFindIdx1(blk32, pq, *ep0, *ep1)
 }
 
 // bc6hSwap2Sub swaps endpoints for one subset if its anchor index has its MSB set.
-func bc6hSwap2Sub(pq *[16][3]int, blk32 *[48]int32, ep0, ep1 *[3]int, idx *[16]byte, part, subset int) {
+func bc6hSwap2Sub(
+	pq *[16][3]int,
+	blk32 *[48]int32,
+	ep0, ep1, q0, q1 *[3]int,
+	idx *[16]byte,
+	part, subset int,
+) {
 	anchor := 0
 	if subset == 1 {
 		anchor = bc6hAnchorIndex2Sub[part]
@@ -514,6 +674,8 @@ func bc6hSwap2Sub(pq *[16][3]int, blk32 *[48]int32, ep0, ep1 *[3]int, idx *[16]b
 	}
 
 	*ep0, *ep1 = *ep1, *ep0
+	*q0, *q1 = *q1, *q0
+
 	bc6hReassign2Sub(pq, blk32, ep0, ep1, idx, part, subset)
 }
 
@@ -710,10 +872,8 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 		}
 
 		idx := bc6hFindIdx1(&blk32, &pq, uq0, uq1)
-		bc6hSwap1Sub(&pq, &blk32, &uq0, &uq1, &idx)
+		bc6hSwap1Sub(&pq, &blk32, &uq0, &uq1, &q0, &q1, &idx)
 
-		q0 = bc6hQuantizeEP(uq0, md.wBits, signed)
-		q1 = bc6hQuantizeEP(uq1, md.wBits, signed)
 		tryCandidate(packBC6HMode10(q0, q1, idx))
 
 		if quality >= 4 {
@@ -739,10 +899,8 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 				}
 
 				nidx := bc6hFindIdx1(&blk32, &pq, nuq0, nuq1)
-				bc6hSwap1Sub(&pq, &blk32, &nuq0, &nuq1, &nidx)
+				bc6hSwap1Sub(&pq, &blk32, &nuq0, &nuq1, &nq0, &nq1, &nidx)
 
-				nq0 = bc6hQuantizeEP(nuq0, md.wBits, signed)
-				nq1 = bc6hQuantizeEP(nuq1, md.wBits, signed)
 				tryCandidate(packBC6HMode10(nq0, nq1, nidx))
 
 				if nidx == idx {
@@ -781,10 +939,10 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 			}
 
 			idx := bc6hFindIdx1(&blk32, &pq, uq0, uq1)
-			bc6hSwap1Sub(&pq, &blk32, &uq0, &uq1, &idx)
+			bc6hSwap1Sub(&pq, &blk32, &uq0, &uq1, &q0, &q1raw, &idx)
 
-			q0f := bc6hQuantizeEP(uq0, md.wBits, signed)
-			q1f := bc6hQuantizeEP(uq1, md.wBits, signed)
+			q0f := q0
+			q1f := q1raw
 			bad = false
 			q1d := bc6hCreateDeltaRGB(q0f, q1f, md.deltaBits, &bad)
 
@@ -901,13 +1059,13 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 					}
 				}
 
-				bc6hSwap2Sub(&pq, &blk32, &uq0, &uq1, &idx, part, 0)
-				bc6hSwap2Sub(&pq, &blk32, &uq2, &uq3, &idx, part, 1)
+				bc6hSwap2Sub(&pq, &blk32, &uq0, &uq1, &q0, &q1raw, &idx, part, 0)
+				bc6hSwap2Sub(&pq, &blk32, &uq2, &uq3, &q2raw, &q3raw, &idx, part, 1)
 
-				q0f := bc6hQuantizeEP(uq0, md.wBits, signed)
-				q1f := bc6hQuantizeEP(uq1, md.wBits, signed)
-				q2f := bc6hQuantizeEP(uq2, md.wBits, signed)
-				q3f := bc6hQuantizeEP(uq3, md.wBits, signed)
+				q0f := q0
+				q1f := q1raw
+				q2f := q2raw
+				q3f := q3raw
 
 				var q1d, q2d, q3d [3]int
 
