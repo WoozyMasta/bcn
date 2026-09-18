@@ -40,6 +40,8 @@ var (
 	ErrInvalidDDSHeaderSize = errors.New("invalid DDS header size")
 	// ErrInvalidDDSPixelFormatSize indicates a DDS pixel format size mismatch.
 	ErrInvalidDDSPixelFormatSize = errors.New("invalid DDS pixel format size")
+	// ErrInvalidDDSMipmapCount indicates that the declared chain extends past 1x1.
+	ErrInvalidDDSMipmapCount = errors.New("DDS mipmap count exceeds texture geometry")
 	// ErrUnsupportedDDSPixelFormat indicates an unsupported DDS pixel format.
 	ErrUnsupportedDDSPixelFormat = errors.New("unsupported DDS pixel format")
 	// ErrUnsupportedDDSFourCC indicates an unsupported DDS FourCC.
@@ -52,6 +54,8 @@ var (
 	ErrUnsupportedDDSResourceDimension = errors.New("unsupported DDS resource dimension")
 	// ErrDDSArrayNotSupported indicates DDS array textures are not supported.
 	ErrDDSArrayNotSupported = errors.New("DDS array textures not supported")
+	// ErrDDSStreamTooLarge indicates that a DDS stream exceeds its encoded size budget.
+	ErrDDSStreamTooLarge = errors.New("DDS stream exceeds encoded size limit")
 	// ErrInvalidFaceCount indicates invalid face count (must be 1 or 6).
 	ErrInvalidFaceCount = errors.New("invalid face count")
 	// ErrNoFaces indicates no faces present.

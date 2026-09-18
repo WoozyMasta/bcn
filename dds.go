@@ -5,6 +5,7 @@
 package bcn
 
 import (
+	"bytes"
 	"encoding/binary"
 	"image"
 	"io"
@@ -13,6 +14,9 @@ import (
 const (
 	// ddsMagic is the file signature "DDS ".
 	ddsMagic = DDSMagic
+
+	// maxDDSStreamBytes bounds header-driven allocations for readers of unknown length.
+	maxDDSStreamBytes = 256 << 20
 
 	// ddsCaps2CubemapPosX marks the positive X face in DDS caps2.
 	ddsCaps2CubemapPosX = 0x400
@@ -50,6 +54,8 @@ func (d *DDS) IsCubemap() bool {
 
 // ReadDDS parses a DDS stream with BCn payload.
 // Cubemaps and mipmaps are supported; arrays are not.
+// For readers other than [bytes.Reader] and [bytes.Buffer], ReadDDS returns
+// [ErrDDSStreamTooLarge] if the declared size including headers exceeds 256 MiB.
 func ReadDDS(r io.Reader) (*DDS, error) {
 	var magic uint32
 
@@ -107,6 +113,11 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 		return nil, ErrInvalidDimensions
 	}
 
+	// The larger dimension must still be at least one at the last mip level.
+	if max(width, height)>>(mipCount-1) == 0 {
+		return nil, ErrInvalidDDSMipmapCount
+	}
+
 	faceCount := 1
 
 	if header.Caps2&DDSCaps2Cubemap != 0 {
@@ -137,8 +148,36 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 		}
 	}
 
-	if _, err := checkedMulInt(faceBytes, faceCount); err != nil {
+	payloadBytes, err := checkedMulInt(faceBytes, faceCount)
+	if err != nil {
 		return nil, err
+	}
+
+	remaining := -1
+
+	switch src := r.(type) {
+	case *bytes.Reader:
+		remaining = src.Len()
+
+	case *bytes.Buffer:
+		remaining = src.Len()
+	}
+
+	if remaining < 0 {
+		headerBytes := 4 + DDSHeaderSize
+		if dx10 != nil {
+			headerBytes += 20 // DDS_HEADER_DXT10.
+		}
+
+		if payloadBytes > maxDDSStreamBytes-headerBytes {
+			return nil, ErrDDSStreamTooLarge
+		}
+	} else if remaining < payloadBytes {
+		if remaining == 0 {
+			return nil, io.EOF
+		}
+
+		return nil, io.ErrUnexpectedEOF
 	}
 
 	faces := make([]Face, faceCount)

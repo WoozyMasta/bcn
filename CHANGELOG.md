@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning][].
   to the finite input range before encoding.
 * Check dimension-derived sizes before image and HDR allocations,
   and reject invalid image layouts or DDS/KTX header conversions.
+* Reject invalid DDS mip counts and truncated in-memory payloads
+  before payload allocation.
+  For DDS streams of unknown length,
+  reject declared sizes above 256 MiB, including headers.
 
 ## [0.7.0][] - 2026-08-02
 

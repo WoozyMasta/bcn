@@ -6,8 +6,10 @@ package bcn
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
+	"io"
 	"testing"
 )
 
@@ -199,6 +201,17 @@ func TestDDSRoundTrip(t *testing.T) {
 	if len(read.Faces[0].Mipmaps[0]) != len(ds.Faces[0].Mipmaps[0]) {
 		t.Fatalf("mipmap size mismatch")
 	}
+
+	t.Run("truncated payload", func(t *testing.T) {
+		src := bytes.NewReader(buf.Bytes()[:buf.Len()-1])
+		if _, err := ReadDDS(src); !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatalf("ReadDDS error = %v, want %v", err, io.ErrUnexpectedEOF)
+		}
+
+		if want := len(ds.Faces[0].Mipmaps[0]) - 1; src.Len() != want {
+			t.Fatalf("unread payload = %d bytes, want %d", src.Len(), want)
+		}
+	})
 }
 
 // TestDDSCubemapMipmaps checks DDS cubemap face and mipmap round-tripping.
