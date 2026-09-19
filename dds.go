@@ -7,6 +7,7 @@ package bcn
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"io"
 )
@@ -259,7 +260,7 @@ func (d *DDS) Write(w io.Writer) error {
 			FormatRGB8,
 			FormatBGR8:
 		default:
-			return ErrUnsupportedFormat
+			return fmt.Errorf("DDS encode format %d: %w", d.Format, ErrUnsupportedFormat)
 		}
 	}
 
@@ -497,7 +498,7 @@ func (d *DDS) Write(w io.Writer) error {
 		hdr.PitchOrLinearSize = pitch
 
 	default:
-		return ErrUnsupportedDDSFormat
+		return fmt.Errorf("DDS encode format %d: %w", d.Format, ErrUnsupportedFormat)
 	}
 
 	if err := binary.Write(w, binary.LittleEndian, uint32(ddsMagic)); err != nil {
@@ -609,7 +610,10 @@ func ddsFormatFromHeader(r io.Reader, header *DDSHeader) (Format, *DDSHeaderDX10
 			}
 		}
 
-		return FormatUnknown, nil, ErrUnsupportedDDSPixelFormat
+		return FormatUnknown, nil, fmt.Errorf(
+			"DDS pixel format flags %#x, %d bits, RGBA masks %#x/%#x/%#x/%#x: %w",
+			pf.Flags, pf.RGBBitCount, pf.RBitMask, pf.GBitMask, pf.BBitMask, pf.ABitMask, ErrUnsupportedFormat,
+		)
 	}
 
 	if pf.FourCC == makeFourCC('D', 'X', '1', '0') {
@@ -687,7 +691,9 @@ func ddsFormatFromHeader(r io.Reader, header *DDSHeader) (Format, *DDSHeaderDX10
 			return FormatBC7, &dx10, nil
 
 		default:
-			return FormatUnknown, &dx10, ErrUnsupportedDX10Format
+			return FormatUnknown, &dx10, fmt.Errorf(
+				"DDS DXGI format %d: %w", dx10.DXGIFormat, ErrUnsupportedFormat,
+			)
 		}
 	}
 
@@ -720,7 +726,11 @@ func ddsFormatFromHeader(r io.Reader, header *DDSHeader) (Format, *DDSHeaderDX10
 		return FormatBC5S, nil, nil
 
 	default:
-		return FormatUnknown, nil, ErrUnsupportedDDSFourCC
+		var fourCC [4]byte
+
+		binary.LittleEndian.PutUint32(fourCC[:], pf.FourCC)
+
+		return FormatUnknown, nil, fmt.Errorf("DDS FourCC %q: %w", fourCC, ErrUnsupportedFormat)
 	}
 }
 

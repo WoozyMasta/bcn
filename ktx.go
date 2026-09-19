@@ -6,6 +6,7 @@ package bcn
 
 import (
 	"encoding/binary"
+	"fmt"
 	"image"
 	"io"
 )
@@ -246,7 +247,7 @@ func (k *KTX) Write(w io.Writer) error {
 			FormatRGB565, FormatRGBA5551, FormatRGBA4444,
 			FormatRGB10A2:
 		default:
-			return ErrUnsupportedFormat
+			return fmt.Errorf("KTX encode format %d: %w", k.Format, ErrUnsupportedFormat)
 		}
 	}
 
@@ -532,7 +533,7 @@ func ktxHeaderFormats(
 		return KTXGLUnsignedByte, 1, KTXGLBGR, KTXGLRGB8, KTXGLRGB, nil
 
 	default:
-		return 0, 0, 0, 0, 0, ErrUnsupportedKTXFormat
+		return 0, 0, 0, 0, 0, fmt.Errorf("KTX encode format %d: %w", format, ErrUnsupportedFormat)
 	}
 }
 
@@ -593,13 +594,13 @@ func ktxFormatFromHeader(header *KTXHeader) (Format, error) {
 
 			case KTXGLAlpha:
 				return FormatA8, nil
-
-			default:
-				return FormatUnknown, ErrUnsupportedKTXUncompressed
 			}
 		}
 
-		return FormatUnknown, ErrUnsupportedKTXUncompressed
+		return FormatUnknown, fmt.Errorf(
+			"KTX uncompressed format (GL type %#x, type size %d, format %#x, internal format %#x): %w",
+			header.GlType, header.GlTypeSize, header.GlFormat, header.GlInternalFormat, ErrUnsupportedFormat,
+		)
 	}
 
 	switch header.GlInternalFormat {
@@ -634,7 +635,10 @@ func ktxFormatFromHeader(header *KTXHeader) (Format, error) {
 		return FormatBC6HS, nil
 
 	default:
-		return FormatUnknown, ErrUnsupportedKTXInternalFormat
+		return FormatUnknown, fmt.Errorf(
+			"KTX GL internal format %#x: %w",
+			header.GlInternalFormat, ErrUnsupportedFormat,
+		)
 	}
 }
 

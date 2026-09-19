@@ -16,14 +16,10 @@ var (
 	ErrInvalidImage = errors.New("invalid image layout")
 	// ErrInvalidRGBALength indicates RGBA slice length mismatch.
 	ErrInvalidRGBALength = errors.New("invalid rgba length")
-	// ErrBufferTooSmall indicates a caller-provided destination buffer is too small.
-	ErrBufferTooSmall = errors.New("destination buffer too small")
 	// ErrInsufficientData indicates compressed/uncompressed data is too short.
 	ErrInsufficientData = errors.New("insufficient data")
 	// ErrUnsupportedFormat indicates an unsupported pixel format.
 	ErrUnsupportedFormat = errors.New("unsupported format")
-	// ErrUnsupportedUncompressedFormat indicates an unsupported uncompressed format.
-	ErrUnsupportedUncompressedFormat = errors.New("unsupported uncompressed format")
 	// ErrBC6HUsesHDRAPI is returned when a BC6H format is passed to the NRGBA byte API.
 	// Use DecodeBC6H / EncodeBC6H instead.
 	ErrBC6HUsesHDRAPI = errors.New("BC6H requires the HDR API (DecodeBC6H / EncodeBC6H)")
@@ -42,14 +38,6 @@ var (
 	ErrInvalidDDSPixelFormatSize = errors.New("invalid DDS pixel format size")
 	// ErrInvalidDDSMipmapCount indicates that the declared chain extends past 1x1.
 	ErrInvalidDDSMipmapCount = errors.New("DDS mipmap count exceeds texture geometry")
-	// ErrUnsupportedDDSPixelFormat indicates an unsupported DDS pixel format.
-	ErrUnsupportedDDSPixelFormat = errors.New("unsupported DDS pixel format")
-	// ErrUnsupportedDDSFourCC indicates an unsupported DDS FourCC.
-	ErrUnsupportedDDSFourCC = errors.New("unsupported DDS FourCC")
-	// ErrUnsupportedDDSFormat indicates an unsupported DDS format.
-	ErrUnsupportedDDSFormat = errors.New("unsupported DDS format")
-	// ErrUnsupportedDX10Format indicates an unsupported DX10 format.
-	ErrUnsupportedDX10Format = errors.New("unsupported DX10 format")
 	// ErrUnsupportedDDSResourceDimension indicates an unsupported DDS resource dimension.
 	ErrUnsupportedDDSResourceDimension = errors.New("unsupported DDS resource dimension")
 	// ErrDDSArrayNotSupported indicates DDS array textures are not supported.
@@ -85,10 +73,7 @@ var (
 	ErrKTXArraysNotSupported = errors.New("KTX arrays not supported")
 	// ErrKTX3DNotSupported indicates KTX 3D textures are not supported.
 	ErrKTX3DNotSupported = errors.New("KTX 3D textures not supported")
-	// ErrUnsupportedKTXFormat indicates an unsupported KTX format.
-	ErrUnsupportedKTXFormat = errors.New("unsupported KTX format")
-	// ErrUnsupportedKTXInternalFormat indicates an unsupported KTX internal format.
-	ErrUnsupportedKTXInternalFormat = errors.New("unsupported KTX internal format")
-	// ErrUnsupportedKTXUncompressed indicates an unsupported uncompressed KTX format (only RGBA8/BGRA8 are supported).
-	ErrUnsupportedKTXUncompressed = errors.New("unsupported KTX uncompressed format")
 )
+
+// errBufferTooSmall indicates that an internal destination buffer cannot hold the output.
+var errBufferTooSmall = errors.New("destination buffer too small")

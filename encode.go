@@ -81,7 +81,7 @@ func decodeBlocksIntoSized(
 	outSize, sourceSize int,
 ) error {
 	if len(dst) < outSize {
-		return ErrBufferTooSmall
+		return errBufferTooSmall
 	}
 
 	if !format.isCompressed() {
@@ -233,7 +233,7 @@ func decodeBlocksIntoSized(
 			return nil
 
 		default:
-			return ErrUnsupportedUncompressedFormat
+			return ErrUnsupportedFormat
 		}
 	}
 
@@ -348,7 +348,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 	}
 
 	if len(dst) < n {
-		return ErrBufferTooSmall
+		return errBufferTooSmall
 	}
 
 	out := dst[:n]
@@ -477,7 +477,7 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 			return nil
 
 		default:
-			return ErrUnsupportedUncompressedFormat
+			return ErrUnsupportedFormat
 		}
 	}
 

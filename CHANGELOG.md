@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning][].
   before payload allocation.
   For DDS streams of unknown length,
   reject declared sizes above 256 MiB, including headers.
+* Use `ErrUnsupportedFormat` for unsupported pixel formats
+  across codecs and containers. The former format errors are removed.
+* Make the internal destination buffer error `ErrBufferTooSmall` private.
 
 ## [0.7.0][] - 2026-08-02
 

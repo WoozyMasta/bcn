@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// TestDDSDX10BCSRGBRead checks DX10 DDS decoding for BC sRGB formats.
+// TestDDSDX10BCSRGBRead checks DX10 DDS decoding for BC sRGB and unknown formats.
 func TestDDSDX10BCSRGBRead(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -21,6 +21,7 @@ func TestDDSDX10BCSRGBRead(t *testing.T) {
 		{"BC1", 72, FormatBC1, 8},
 		{"BC2", 75, FormatBC2, 16},
 		{"BC3", 78, FormatBC3, 16},
+		{"unsupported", 0xffffffff, FormatUnknown, 8},
 	}
 
 	for _, tt := range tests {
@@ -52,6 +53,12 @@ func TestDDSDX10BCSRGBRead(t *testing.T) {
 			buf.Write(make([]byte, tt.size))
 
 			d, err := ReadDDS(&buf)
+			if tt.format == FormatUnknown {
+				requireAPIError(t, err, ErrUnsupportedFormat)
+
+				return
+			}
+
 			if err != nil {
 				t.Fatalf("ReadDDS: %v", err)
 			}
