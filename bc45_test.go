@@ -11,6 +11,33 @@ import (
 	"testing"
 )
 
+// TestBC45AlphaCandidateLimit checks that repeated candidate passes leave the block unchanged.
+func TestBC45AlphaCandidateLimit(t *testing.T) {
+	samples := [16]uint8{7, 52, 68, 197, 246, 8, 87, 186, 45, 33, 198, 116, 129, 64, 77, 12}
+
+	var signed [16]int
+
+	for i, value := range samples {
+		signed[i] = snormFromU8(value)
+	}
+
+	presetLSQ := qualitySettingsFromLevel(QualityLevelBalanced).lsqIters
+	wantSigned := encodeSignedAlphaBlock(&signed, 9)
+
+	for _, tries := range []int{10, 64, 512} {
+		if got := encodeSignedAlphaBlock(&signed, tries); got != wantSigned {
+			t.Errorf("signed, %d tries: got %x, want %x", tries, got, wantSigned)
+		}
+
+		for _, lsqIters := range []int{0, presetLSQ} {
+			want := encodeAlphaBlock(samples, 9, lsqIters)
+			if got := encodeAlphaBlock(samples, tries, lsqIters); got != want {
+				t.Errorf("unsigned, %d tries, LSQ %d: got %x, want %x", tries, lsqIters, got, want)
+			}
+		}
+	}
+}
+
 // TestBC4RoundTrip checks BC4 encoding and decoding of a single-channel image.
 func TestBC4RoundTrip(t *testing.T) {
 	img := SolidImage(8, 8, color.NRGBA{R: 10, G: 20, B: 30, A: 255})

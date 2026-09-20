@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning][].
 * Use `ErrUnsupportedFormat` for unsupported pixel formats
   across codecs and containers. The former format errors are removed.
 * Make the internal destination buffer error `ErrBufferTooSmall` private.
+* Avoid scoring repeated alpha candidates in BC4 and BC5 encoding,
+  including signed variants.
 
 ## [0.7.0][] - 2026-08-02
 
