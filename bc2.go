@@ -36,9 +36,10 @@ func encodeBlockBC2WithOptions(block [16]rgba8, opts EncodeOptions) [16]byte {
 		alphaBits |= uint64(q&0xF) << (4 * i)
 	}
 
-	c0, c1 := bc1ColorEndpoints(block, opts)
+	w := getRGBWeightsFP(&opts, blockConstantR(block))
+	c0, c1 := bc1ColorEndpoints(block, opts, w)
 	palette := bc1Palette(c0, c1)
-	indices := packBC1Indices(block, palette, false, opts.AlphaThreshold)
+	indices := packBC1IndicesWeighted(block, palette, false, opts.AlphaThreshold, w)
 
 	var out [16]byte
 

@@ -229,11 +229,6 @@ func blockConstantR(block [16]rgba8) bool {
 	return true
 }
 
-// packBC1Indices packs palette indices with default perceptual RGB weights.
-func packBC1Indices(block [16]rgba8, palette [4]rgba8, hasAlpha bool, alphaThreshold uint8) uint32 {
-	return packBC1IndicesWeighted(block, palette, hasAlpha, alphaThreshold, defaultWeightsFP)
-}
-
 // packBC1IndicesWeighted maps each pixel to the best palette entry and bit-packs indices,
 // using the AVX2 kernel when available and the scalar path otherwise.
 func packBC1IndicesWeighted(

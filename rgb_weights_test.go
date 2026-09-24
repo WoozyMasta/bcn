@@ -114,20 +114,17 @@ func TestExplicitRGBWeightsPublicEncoders(t *testing.T) {
 		source[4*i+3] = px.a
 	}
 
-	// BC2 currently packs indices with default weights; check its actual error against
-	// the custom-weight lower bound and leave exact index semantics to T17.
 	weights := &RGBWeights{R: 1, G: 2, B: 3}
 	options := &EncodeOptions{QualityLevel: QualityLevelFast, Workers: 1, RGBWeights: weights}
 	formats := []struct {
-		name              string
-		encode            func([]byte, int, int, *EncodeOptions) ([]byte, error)
-		decode            func([]byte, int, int) ([]byte, error)
-		offset            int
-		requireExactError bool
+		name   string
+		encode func([]byte, int, int, *EncodeOptions) ([]byte, error)
+		decode func([]byte, int, int) ([]byte, error)
+		offset int
 	}{
-		{name: "BC1", encode: EncodeBC1WithOptions, decode: DecodeBC1, offset: 0, requireExactError: true},
+		{name: "BC1", encode: EncodeBC1WithOptions, decode: DecodeBC1, offset: 0},
 		{name: "BC2", encode: EncodeBC2WithOptions, decode: DecodeBC2, offset: 8},
-		{name: "BC3", encode: EncodeBC3WithOptions, decode: DecodeBC3, offset: 8, requireExactError: true},
+		{name: "BC3", encode: EncodeBC3WithOptions, decode: DecodeBC3, offset: 8},
 	}
 
 	w := fixedRGBWeights(weights.R, weights.G, weights.B)
@@ -154,12 +151,76 @@ func TestExplicitRGBWeightsPublicEncoders(t *testing.T) {
 			predicted := bc1BlockErrorScalar(block, c0, c1, false, 0, w, maxBlockErr)
 			decodedError := decodedRGBError(source[:], decoded, w)
 
-			if decodedError < 0 || decodedError < predicted || (format.requireExactError && decodedError != predicted) {
+			if decodedError != predicted {
 				t.Fatalf("decoded weighted error = %d, predicted = %d", decodedError, predicted)
 			}
 
 			if *options.RGBWeights != (RGBWeights{R: 1, G: 2, B: 3}) {
 				t.Fatalf("encoder changed caller weights: %+v", *options.RGBWeights)
+			}
+		})
+	}
+}
+
+// TestBC2FinalIndicesUseRGBWeights checks BC2 against the best weighted error for its stored endpoints.
+func TestBC2FinalIndicesUseRGBWeights(t *testing.T) {
+	colors := [16][3]byte{
+		{209, 69, 50}, {61, 189, 36}, {91, 198, 148}, {36, 223, 80},
+		{73, 158, 115}, {46, 36, 255}, {169, 70, 48}, {35, 109, 5},
+		{164, 251, 243}, {142, 244, 112}, {184, 115, 38}, {63, 37, 74},
+		{46, 222, 163}, {167, 17, 127}, {182, 224, 83}, {168, 93, 106},
+	}
+	tests := []struct {
+		name      string
+		override  *RGBWeights
+		weights   rgbWeightsFP
+		constantR bool
+	}{
+		{name: "red only", override: &RGBWeights{R: 1}, weights: rgbWeightsFP{r: 1024}},
+		{name: "default", weights: defaultWeightsFP},
+		{name: "constant red", weights: balancedWeightsFP, constantR: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var source [64]byte
+
+			for i, rgb := range colors {
+				if test.constantR {
+					rgb[0] = 128
+				}
+
+				copy(source[4*i:], rgb[:])
+
+				source[4*i+3] = 255
+			}
+
+			opts := &EncodeOptions{QualityLevel: QualityLevelFast, RGBWeights: test.override}
+
+			encoded, err := EncodeBC2WithOptions(source[:], 4, 4, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			decoded, err := DecodeBC2(encoded, 4, 4)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			c0 := binary.LittleEndian.Uint16(encoded[8:10])
+			c1 := binary.LittleEndian.Uint16(encoded[10:12])
+			palette := bc1OpaquePalette(c0, c1)
+
+			var minimum int64
+
+			for i := 0; i < len(source); i += 4 {
+				rgb := [4]byte(source[i:])
+				pixel := rgba8{r: rgb[0], g: rgb[1], b: rgb[2], a: 255}
+				minimum += int64(bestErrorWeighted(&palette, pixel, test.weights, len(palette)))
+			}
+
+			if got := decodedRGBError(source[:], decoded, test.weights); got != minimum {
+				t.Fatalf("decoded weighted error = %d, minimum = %d", got, minimum)
 			}
 		})
 	}
@@ -290,8 +351,10 @@ func decodedRGBError(source, decoded []byte, weights rgbWeightsFP) int64 {
 	var total int64
 
 	for i := 0; i < len(source); i += 4 {
-		pixel := rgba8{r: source[i], g: source[i+1], b: source[i+2], a: source[i+3]}
-		palette := rgba8{r: decoded[i], g: decoded[i+1], b: decoded[i+2], a: decoded[i+3]}
+		src := [4]byte(source[i:])
+		dst := [4]byte(decoded[i:])
+		pixel := rgba8{r: src[0], g: src[1], b: src[2], a: src[3]}
+		palette := rgba8{r: dst[0], g: dst[1], b: dst[2], a: dst[3]}
 		total += int64(weightedDist(palette, int32(pixel.r), int32(pixel.g), int32(pixel.b), weights))
 	}
 

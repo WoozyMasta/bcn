@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning][].
 * Make the internal destination buffer error `ErrBufferTooSmall` private.
 * Avoid scoring repeated alpha candidates in BC4 and BC5 encoding,
   including signed variants.
+* Use the same RGB weights for BC2 color endpoint fitting and index selection.
 
 ## [0.7.0][] - 2026-08-02
 

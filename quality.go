@@ -6,9 +6,8 @@ package bcn
 
 import "math"
 
-// bc1ColorEndpoints chooses initial endpoints using quality settings and optional refinement.
-func bc1ColorEndpoints(block [16]rgba8, opts EncodeOptions) (uint16, uint16) {
-	w := getRGBWeightsFP(&opts, blockConstantR(block))
+// bc1ColorEndpoints chooses color endpoints using the supplied RGB weights for refinement.
+func bc1ColorEndpoints(block [16]rgba8, opts EncodeOptions, w rgbWeightsFP) (uint16, uint16) {
 	settings := qualitySettingsForOpts(opts)
 
 	var c0, c1 uint16
