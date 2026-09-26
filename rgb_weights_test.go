@@ -226,6 +226,52 @@ func TestBC2FinalIndicesUseRGBWeights(t *testing.T) {
 	}
 }
 
+// TestBC23PCAEndpointPalette checks color indices when PCA returns reversed endpoints.
+func TestBC23PCAEndpointPalette(t *testing.T) {
+	var source [64]byte
+
+	for i := range 16 {
+		pixel := [4]byte{clampU8(20 + 12*i), clampU8(240 - 15*i), 64, 255}
+		copy(source[4*i:], pixel[:])
+	}
+
+	usePCA := true
+	opts := &EncodeOptions{
+		QualityLevel: QualityLevelFast,
+		Refinement:   &RefinementOptions{UsePCA: &usePCA},
+	}
+
+	for _, format := range []Format{FormatBC2, FormatBC3} {
+		t.Run(format.String(), func(t *testing.T) {
+			encoded, err := encodeBlocksWithOptions(source[:], 4, 4, format, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			decoded, err := decodeBlocks(encoded, 4, 4, format)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			c0 := binary.LittleEndian.Uint16(encoded[8:10])
+			c1 := binary.LittleEndian.Uint16(encoded[10:12])
+			palette := refBC1Palette(max(c0, c1), min(c0, c1))
+
+			var minimum int64
+
+			for i := 0; i < len(source); i += 4 {
+				rgb := [4]byte(source[i:])
+				pixel := rgba8{r: rgb[0], g: rgb[1], b: rgb[2], a: 255}
+				minimum += int64(bestErrorWeighted(&palette, pixel, defaultWeightsFP, len(palette)))
+			}
+
+			if got := decodedRGBError(source[:], decoded, defaultWeightsFP); got != minimum {
+				t.Fatalf("decoded weighted error = %d, minimum = %d", got, minimum)
+			}
+		})
+	}
+}
+
 // TestExplicitRGBWeightsNormalizeBoundaryValues exercises public encoder weight normalization.
 func TestExplicitRGBWeightsNormalizeBoundaryValues(t *testing.T) {
 	var source [64]byte

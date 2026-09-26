@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning][].
 * Avoid scoring repeated alpha candidates in BC4 and BC5 encoding,
   including signed variants.
 * Use the same RGB weights for BC2 color endpoint fitting and index selection.
+* Fix BC2 and BC3 color indices when PCA returns endpoints in reverse order.
 
 ## [0.7.0][] - 2026-08-02
 

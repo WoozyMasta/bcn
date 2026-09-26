@@ -30,6 +30,9 @@ func bc1ColorEndpoints(block [16]rgba8, opts EncodeOptions, w rgbWeightsFP) (uin
 			settings.lsqIters,
 			w,
 		)
+	} else if c0 < c1 {
+		// Without refinement, PCA may return endpoints in reverse RGB565 order.
+		c0, c1 = c1, c0
 	}
 
 	return c0, c1
