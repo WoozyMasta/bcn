@@ -6,6 +6,7 @@ package bcn
 
 import (
 	"image"
+	"image/draw"
 	"math"
 	"sync"
 )
@@ -152,27 +153,12 @@ func toNRGBA(img image.Image) *image.NRGBA {
 	}
 
 	if rgba, ok := img.(*image.RGBA); ok {
-		for y := 0; y < b.Dy(); y++ {
-			srcOff := rgba.PixOffset(b.Min.X, b.Min.Y+y)
-			dstOff := y * out.Stride
-			copy(out.Pix[dstOff:dstOff+b.Dx()*4], rgba.Pix[srcOff:srcOff+b.Dx()*4])
-		}
+		copyRGBAAsNRGBA(out.Pix, rgba, out.Stride)
 
 		return out
 	}
 
-	idx := 0
-
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			r, g, b, a := img.At(x, y).RGBA()
-			out.Pix[idx+0] = clampU8(int(r >> 8))
-			out.Pix[idx+1] = clampU8(int(g >> 8))
-			out.Pix[idx+2] = clampU8(int(b >> 8))
-			out.Pix[idx+3] = clampU8(int(a >> 8))
-			idx += 4
-		}
-	}
+	draw.Draw(out, out.Bounds(), img, b.Min, draw.Src)
 
 	return out
 }

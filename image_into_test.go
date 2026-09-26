@@ -8,8 +8,66 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"testing"
 )
+
+// TestStraightAlphaImageConversion checks both encoding and the mip base against draw.Src.
+func TestStraightAlphaImageConversion(t *testing.T) {
+	rgba := image.NewRGBA(image.Rect(0, 0, 74, 3))
+	opaque := image.NewUniform(color.RGBA{R: 37, G: 65, B: 123, A: 255})
+	draw.Draw(rgba, rgba.Bounds(), opaque, image.Point{}, draw.Src)
+	rgba.SetRGBA(1, 1, color.RGBA{R: 128, A: 128})
+	rgba.SetRGBA(36, 2, color.RGBA{R: 64, G: 22, B: 30, A: 96})
+	rgba.SetRGBA(68, 2, color.RGBA{})
+
+	red := rgba.SubImage(image.Rect(1, 1, 2, 2)).(*image.RGBA)
+	strided := rgba.SubImage(image.Rect(1, 1, 70, 3)).(*image.RGBA)
+	nrgba := image.NewNRGBA(image.Rect(0, 0, 2, 2))
+	nrgba.SetNRGBA(1, 0, color.NRGBA{R: 31, G: 67, B: 129})
+
+	offsetNRGBA := nrgba.SubImage(image.Rect(1, 0, 2, 2)).(*image.NRGBA)
+	rgba64 := image.NewRGBA64(image.Rect(2, -3, 3, -2))
+	rgba64.SetRGBA64(2, -3, color.RGBA64{R: 27913, G: 1500, B: 20831, A: 38193})
+
+	for _, test := range []struct {
+		name string
+		img  image.Image
+		pix  []byte
+	}{
+		{name: "half-alpha red", img: red, pix: red.Pix},
+		{name: "tight RGBA", img: rgba, pix: rgba.Pix},
+		{name: "strided RGBA", img: strided, pix: strided.Pix},
+		{name: "hidden RGB", img: nrgba, pix: nrgba.Pix},
+		{name: "offset hidden RGB", img: offsetNRGBA, pix: offsetNRGBA.Pix},
+		{name: "RGBA64", img: rgba64, pix: rgba64.Pix},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			before := bytes.Clone(test.pix)
+			bounds := test.img.Bounds()
+			want := image.NewNRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
+			draw.Draw(want, want.Bounds(), test.img, bounds.Min, draw.Src)
+
+			encoded, w, h, err := EncodeImage(test.img, FormatRGBA8)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if w != bounds.Dx() || h != bounds.Dy() || !bytes.Equal(encoded, want.Pix) {
+				t.Fatalf("EncodeImage = %dx%d %v, want %v", w, h, encoded, want.Pix)
+			}
+
+			base := GenerateMipmaps(test.img, false)[0]
+			if base.Rect != want.Rect || !bytes.Equal(base.Pix, want.Pix) {
+				t.Fatalf("mip base = %v %v, want %v %v", base.Rect, base.Pix, want.Rect, want.Pix)
+			}
+
+			if !bytes.Equal(test.pix, before) {
+				t.Fatal("source pixels were modified")
+			}
+		})
+	}
+}
 
 // TestEncodeImageIntoMatches checks that caller-buffer encoding matches allocation APIs.
 func TestEncodeImageIntoMatches(t *testing.T) {

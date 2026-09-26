@@ -5,8 +5,10 @@
 package bcn
 
 import (
+	"encoding/binary"
 	"image"
 	"image/color"
+	"image/draw"
 	"reflect"
 )
 
@@ -192,29 +194,84 @@ func imageToTightRGBA(img image.Image) (rgba []byte, width, height int, err erro
 		}
 
 		rgba = make([]byte, byteSize)
-
-		for y := range height {
-			srcOffset := source.PixOffset(bounds.Min.X, bounds.Min.Y+y)
-			copy(rgba[y*rowBytes:(y+1)*rowBytes], source.Pix[srcOffset:srcOffset+rowBytes])
-		}
+		copyRGBAAsNRGBA(rgba, source, rowBytes)
 
 		return rgba, width, height, nil
 	}
 
 	rgba = make([]byte, byteSize)
+	dst := &image.NRGBA{
+		Pix:    rgba,
+		Stride: rowBytes,
+		Rect:   image.Rect(0, 0, width, height),
+	}
 
-	for y := range height {
-		for x := range width {
-			r, g, b, a := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
-			offset := (y*width + x) * 4
-			rgba[offset+0] = clampU8(int(r >> 8))
-			rgba[offset+1] = clampU8(int(g >> 8))
-			rgba[offset+2] = clampU8(int(b >> 8))
-			rgba[offset+3] = clampU8(int(a >> 8))
+	draw.Draw(dst, dst.Bounds(), img, bounds.Min, draw.Src)
+
+	return rgba, width, height, nil
+}
+
+// copyRGBAAsNRGBA copies RGBA pixels into a tight buffer with straight alpha.
+func copyRGBAAsNRGBA(dst []byte, src *image.RGBA, rowBytes int) {
+	if len(dst) == 0 {
+		return
+	}
+
+	if src.Stride == rowBytes {
+		copy(dst, src.Pix[:len(dst)])
+	} else {
+		for row := range len(dst) / rowBytes {
+			dstOffset := row * rowBytes
+			srcOffset := row * src.Stride
+			copy(dst[dstOffset:dstOffset+rowBytes], src.Pix[srcOffset:srcOffset+rowBytes])
 		}
 	}
 
-	return rgba, width, height, nil
+	unpremultiplyRGBA(dst)
+}
+
+// unpremultiplyRGBA converts copied RGBA pixels in place, skipping opaque runs.
+func unpremultiplyRGBA(pix []byte) {
+	// Each 64-bit word holds two pixels, with alpha in the high byte of each.
+	const opaque = 0xff000000ff000000
+
+	for len(pix) >= 32 {
+		block := pix[:32]
+		alpha := binary.LittleEndian.Uint64(block) &
+			binary.LittleEndian.Uint64(block[8:]) &
+			binary.LittleEndian.Uint64(block[16:]) &
+			binary.LittleEndian.Uint64(block[24:])
+
+		if alpha&opaque != opaque {
+			unpremultiplyRGBAPixels(block)
+		}
+
+		pix = pix[32:]
+	}
+
+	unpremultiplyRGBAPixels(pix)
+}
+
+// unpremultiplyRGBAPixels applies the same conversion as color.NRGBAModel.
+func unpremultiplyRGBAPixels(pix []byte) {
+	for ; len(pix) >= 4; pix = pix[4:] {
+		pixel := pix[:4]
+		alpha := uint32(pixel[3])
+
+		switch alpha {
+		case 0:
+			clear(pixel[:3])
+
+		case 255:
+			// Opaque pixels already store straight RGB.
+
+		default:
+			// The expansion of both samples and alpha to 16 bits cancels in the ratio.
+			for c := range 3 {
+				pixel[c] = uint8((uint32(pixel[c]) * 0xffff / alpha) >> 8) // #nosec G115 // Match NRGBAModel.
+			}
+		}
+	}
 }
 
 // checkedImageLayout validates image bounds and known pixel-buffer layouts.
