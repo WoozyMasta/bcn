@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning][].
 * Fix BC2 and BC3 color indices when PCA returns endpoints in reverse order.
 * Convert premultiplied images to straight alpha
   before encoding or generating mipmaps.
+* Reject invalid KTX face counts, cubemap dimensions,
+  mip counts, and nonzero depth before reading metadata
+  or allocating the face and mip lists.
 
 ## [0.7.0][] - 2026-08-02
 

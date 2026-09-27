@@ -52,19 +52,13 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 		return nil, ErrKTXArraysNotSupported
 	}
 
-	if header.PixelDepth != 0 && header.PixelDepth != 1 {
+	if header.PixelDepth != 0 {
 		return nil, ErrKTX3DNotSupported
 	}
 
 	format, err := ktxFormatFromHeader(&header)
 	if err != nil {
 		return nil, err
-	}
-
-	if header.BytesOfKeyValueData > 0 {
-		if _, err := io.CopyN(io.Discard, r, int64(header.BytesOfKeyValueData)); err != nil {
-			return nil, err
-		}
 	}
 
 	mipCount, err := intFromUint32(header.NumberOfMipmapLevels)
@@ -77,6 +71,10 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 		return nil, err
 	}
 
+	if faceCount != 1 && faceCount != 6 {
+		return nil, ErrInvalidFaceCount
+	}
+
 	width, err := intFromUint32(header.PixelWidth)
 	if err != nil {
 		return nil, err
@@ -87,11 +85,25 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 		return nil, err
 	}
 
-	mipCount = max(mipCount, 1)
-	faceCount = max(faceCount, 1)
-
 	if width <= 0 || height <= 0 {
 		return nil, ErrInvalidDimensions
+	}
+
+	if faceCount == 6 && width != height {
+		return nil, fmt.Errorf("non-square KTX cubemap %dx%d: %w", width, height, ErrInvalidDimensions)
+	}
+
+	mipCount = max(mipCount, 1)
+
+	// The larger dimension must still be at least one at the last mip level.
+	if max(width, height)>>(mipCount-1) == 0 {
+		return nil, ErrInvalidKTXMipmapCount
+	}
+
+	if header.BytesOfKeyValueData > 0 {
+		if _, err := io.CopyN(io.Discard, r, int64(header.BytesOfKeyValueData)); err != nil {
+			return nil, err
+		}
 	}
 
 	uncompressed := !format.isCompressed()

@@ -6,7 +6,7 @@ package bcn
 
 import (
 	"bytes"
-	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	"testing"
@@ -237,31 +237,88 @@ func TestKTXUncompressedA8(t *testing.T) {
 	}
 }
 
-// TestKTXRejectArrays checks that unsupported KTX array textures are rejected.
-func TestKTXRejectArrays(t *testing.T) {
-	header := KTXHeader{
-		Identifier:            KTXIdentifier,
-		Endianness:            ktxEndianness,
-		GlType:                0,
-		GlTypeSize:            1,
-		GlFormat:              0,
-		GlInternalFormat:      KTXGLCompressedRGBAS3TCBC1,
-		GlBaseInternalFormat:  KTXGLRGBA,
-		PixelWidth:            4,
-		PixelHeight:           4,
-		NumberOfArrayElements: 2,
-		NumberOfFaces:         1,
-		NumberOfMipmapLevels:  1,
-		BytesOfKeyValueData:   0,
+// TestKTXHeaderGeometry checks that ReadKTX validates its header before reading metadata.
+func TestKTXHeaderGeometry(t *testing.T) {
+	tests := []struct {
+		want   error
+		name   string
+		width  uint32
+		depth  uint32
+		arrays uint32
+		faces  uint32
+		mips   uint32
+	}{
+		{name: "single face", width: 1, faces: 1, mips: 1},
+		{name: "cube", width: 1, faces: 6, mips: 1},
+		{name: "zero mip count", width: 1, faces: 1},
+		{name: "zero faces", width: 1, mips: 1, want: ErrInvalidFaceCount},
+		{name: "two faces", width: 1, faces: 2, mips: 1, want: ErrInvalidFaceCount},
+		{name: "huge face count", width: 1, faces: 1 << 30, mips: 1, want: ErrInvalidFaceCount},
+		{name: "excess mip", width: 1, faces: 1, mips: 2, want: ErrInvalidKTXMipmapCount},
+		{name: "non-square cube", width: 2, faces: 6, mips: 1, want: ErrInvalidDimensions},
+		{name: "zero width", faces: 1, mips: 1, want: ErrInvalidDimensions},
+		{name: "depth one", width: 1, depth: 1, faces: 1, mips: 1, want: ErrKTX3DNotSupported},
+		{name: "array", width: 1, arrays: 2, faces: 1, mips: 1, want: ErrKTXArraysNotSupported},
 	}
-	buf := &bytes.Buffer{}
 
-	if err := binary.Write(buf, binary.LittleEndian, &header); err != nil {
-		t.Fatalf("write header: %v", err)
-	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			const metadataSize = 8
 
-	if _, err := ReadKTX(bytes.NewReader(buf.Bytes())); err == nil {
-		t.Fatalf("expected error for array KTX")
+			header := KTXHeader{
+				Identifier:            KTXIdentifier,
+				Endianness:            KTXEndianness,
+				GlTypeSize:            1,
+				GlInternalFormat:      KTXGLCompressedRGBAS3TCBC1,
+				GlBaseInternalFormat:  KTXGLRGBA,
+				PixelWidth:            test.width,
+				PixelHeight:           1,
+				PixelDepth:            test.depth,
+				NumberOfArrayElements: test.arrays,
+				NumberOfFaces:         test.faces,
+				NumberOfMipmapLevels:  test.mips,
+				BytesOfKeyValueData:   metadataSize,
+			}
+
+			var buf bytes.Buffer
+
+			if err := WriteKTXHeader(&buf, &header); err != nil {
+				t.Fatal(err)
+			}
+
+			if test.want == nil {
+				buf.Write([]byte{3, 0, 0, 0, 'x', 0, 1, 0}) // metadata
+				buf.Write([]byte{8, 0, 0, 0})               // imageSize
+
+				for range test.faces {
+					buf.Write([]byte{1, 2, 3, 4, 5, 6, 7, 8})
+				}
+			} else {
+				// Truncate metadata so a regression cannot reach payload allocation.
+				buf.WriteByte(3)
+			}
+
+			tex, err := ReadKTX(&buf)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("ReadKTX error = %v, want %v", err, test.want)
+			}
+
+			if test.want != nil {
+				if got := buf.Len(); got != 1 {
+					t.Fatalf("unread metadata = %d bytes, want 1", got)
+				}
+
+				return
+			}
+
+			if uint64(len(tex.Faces)) != uint64(test.faces) {
+				t.Fatalf("face count = %d, want %d", len(tex.Faces), test.faces)
+			}
+
+			if len(tex.Faces[0].Mipmaps) != 1 || buf.Len() != 0 {
+				t.Fatalf("expected one mip level and no unread payload, got %+v and %d bytes", tex, buf.Len())
+			}
+		})
 	}
 }
 

@@ -8,7 +8,7 @@ import "errors"
 
 // Package-level errors for consumers to match with errors.Is.
 var (
-	// ErrInvalidDimensions indicates a width/height <= 0.
+	// ErrInvalidDimensions indicates nonpositive dimensions or invalid texture geometry.
 	ErrInvalidDimensions = errors.New("invalid dimensions")
 	// ErrSizeOverflow indicates that a dimension-derived size cannot be represented.
 	ErrSizeOverflow = errors.New("size exceeds supported range")
@@ -67,6 +67,8 @@ var (
 	ErrNilKTXHeader = errors.New("nil KTX header")
 	// ErrInvalidKTXIdentifier indicates an invalid KTX identifier.
 	ErrInvalidKTXIdentifier = errors.New("invalid KTX identifier")
+	// ErrInvalidKTXMipmapCount indicates that the declared chain extends past 1x1.
+	ErrInvalidKTXMipmapCount = errors.New("KTX mipmap count exceeds texture geometry")
 	// ErrUnsupportedKTXEndianness indicates unsupported KTX endianness.
 	ErrUnsupportedKTXEndianness = errors.New("unsupported KTX endianness")
 	// ErrKTXArraysNotSupported indicates KTX arrays are not supported.
