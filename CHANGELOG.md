@@ -49,6 +49,9 @@ and this project adheres to [Semantic Versioning][].
 * Reject invalid KTX face counts, cubemap dimensions,
   mip counts, and nonzero depth before reading metadata
   or allocating the face and mip lists.
+* Validate KTX mip sizes and reject truncated in-memory payloads
+  before allocating them. Limit KTX streams of unknown length to 256 MiB,
+  including the header and metadata.
 
 ## [0.7.0][] - 2026-08-02
 

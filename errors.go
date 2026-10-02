@@ -58,7 +58,7 @@ var (
 	ErrFacesDifferentDimensions = errors.New("all faces must have same dimensions")
 	// ErrMipmapCountMismatch indicates inconsistent mipmap count across faces.
 	ErrMipmapCountMismatch = errors.New("mipmap count mismatch")
-	// ErrMipmapSizeMismatch indicates inconsistent mipmap size across faces.
+	// ErrMipmapSizeMismatch indicates that a mipmap size does not match the layout.
 	ErrMipmapSizeMismatch = errors.New("mipmap size mismatch")
 
 	// ErrNilKTX indicates a nil KTX container.
@@ -75,6 +75,8 @@ var (
 	ErrKTXArraysNotSupported = errors.New("KTX arrays not supported")
 	// ErrKTX3DNotSupported indicates KTX 3D textures are not supported.
 	ErrKTX3DNotSupported = errors.New("KTX 3D textures not supported")
+	// ErrKTXStreamTooLarge indicates that a KTX stream exceeds its encoded size budget.
+	ErrKTXStreamTooLarge = errors.New("KTX stream exceeds encoded size limit")
 )
 
 // errBufferTooSmall indicates that an internal destination buffer cannot hold the output.

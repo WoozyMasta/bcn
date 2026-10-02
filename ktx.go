@@ -5,6 +5,7 @@
 package bcn
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -14,6 +15,10 @@ import (
 const (
 	// ktxEndianness is the canonical little-endian marker.
 	ktxEndianness = KTXEndianness
+	// ktxHeaderSize is the size of the fixed KTX v1 header, including the identifier.
+	ktxHeaderSize = 64
+	// maxKTXStreamBytes bounds header-driven allocations for readers of unknown length.
+	maxKTXStreamBytes = 256 << 20
 )
 
 // KTX represents a KTX v1 texture with BCn payload.
@@ -33,6 +38,8 @@ func (k *KTX) IsCubemap() bool {
 
 // ReadKTX parses a KTX v1 stream with BCn or supported uncompressed payload.
 // Arrays and 3D textures are rejected.
+// For readers other than [bytes.Reader] and [bytes.Buffer], ReadKTX returns
+// [ErrKTXStreamTooLarge] if the encoded size including headers exceeds 256 MiB.
 func ReadKTX(r io.Reader) (*KTX, error) {
 	var header KTXHeader
 
@@ -100,80 +107,86 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 		return nil, ErrInvalidKTXMipmapCount
 	}
 
-	if header.BytesOfKeyValueData > 0 {
-		if _, err := io.CopyN(io.Discard, r, int64(header.BytesOfKeyValueData)); err != nil {
+	uncompressed := !format.isCompressed()
+	metadataBytes := int64(header.BytesOfKeyValueData)
+
+	// Dimensions are uint32, allowing at most 32 mip levels.
+	var imageSizes [32]uint32
+
+	remainingBytes := metadataBytes + 4*int64(mipCount)
+	for mip := range mipCount {
+		mipW, mipH := max(1, width>>mip), max(1, height>>mip)
+
+		var expected uint32
+
+		if uncompressed {
+			expected, err = ktxUncompressedMipSize(mipW, mipH, format.blockSize())
+		} else {
+			size, sizeErr := mipSize(format, mipW, mipH)
+			if sizeErr != nil {
+				return nil, sizeErr
+			}
+
+			expected, err = uint32FromInt(size)
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		imageSizes[mip] = expected
+
+		// BCn blocks and padded raw rows are 4-byte aligned, so cube and mip padding are empty.
+		remainingBytes += int64(expected) * int64(faceCount)
+	}
+
+	remaining := -1
+
+	switch src := r.(type) {
+	case *bytes.Reader:
+		remaining = src.Len()
+
+	case *bytes.Buffer:
+		remaining = src.Len()
+	}
+
+	if remaining < 0 {
+		if remainingBytes > maxKTXStreamBytes-ktxHeaderSize {
+			return nil, ErrKTXStreamTooLarge
+		}
+	} else if int64(remaining) < remainingBytes {
+		if remaining == 0 {
+			return nil, io.EOF
+		}
+
+		return nil, io.ErrUnexpectedEOF
+	}
+
+	if metadataBytes > 0 {
+		if _, err := io.CopyN(io.Discard, r, metadataBytes); err != nil {
 			return nil, err
 		}
 	}
-
-	uncompressed := !format.isCompressed()
 
 	faces := make([]Face, faceCount)
 	for face := range faceCount {
 		faces[face].Mipmaps = make([][]byte, mipCount)
 	}
 
-	var totalPayload int
-
-	for mip := range mipCount {
+	for mip, expected := range imageSizes[:mipCount] {
 		var imageSize uint32
 
 		if err := binary.Read(r, binary.LittleEndian, &imageSize); err != nil {
 			return nil, err
 		}
 
-		mipW := width
-		if mip > 0 {
-			for i := 0; i < mip && mipW > 1; i++ {
-				mipW >>= 1
-			}
+		// Keep accepting a zero imageSize for uncompressed KTX.
+		if imageSize != expected && (!uncompressed || imageSize != 0) {
+			return nil, fmt.Errorf("KTX mip %d imageSize %d, want %d: %w",
+				mip, imageSize, expected, ErrMipmapSizeMismatch)
 		}
 
-		mipH := height
-		if mip > 0 {
-			for i := 0; i < mip && mipH > 1; i++ {
-				mipH >>= 1
-			}
-		}
-
-		imageSizeInt, err := intFromUint32(imageSize)
-		if err != nil {
-			return nil, err
-		}
-
-		if uncompressed && imageSize == 0 {
-			imageSize, err = ktxUncompressedMipSize(mipW, mipH, format.blockSize())
-			if err != nil {
-				return nil, err
-			}
-
-			imageSizeInt, err = intFromUint32(imageSize)
-			if err != nil {
-				return nil, err
-			}
-		}
-
-		faceDataSize, err := checkedMulInt(imageSizeInt, faceCount)
-		if err != nil {
-			return nil, err
-		}
-
-		padCount := 1
-		if faceCount == 6 {
-			padCount += faceCount
-		}
-
-		paddingBytes, err := checkedMulInt(int(padding4(imageSize)), padCount)
-		if err != nil {
-			return nil, err
-		}
-
-		mipTotal, err := checkedAddInt(faceDataSize, paddingBytes)
-		if err != nil {
-			return nil, err
-		}
-
-		totalPayload, err = checkedAddInt(totalPayload, mipTotal)
+		imageSizeInt, err := intFromUint32(expected)
 		if err != nil {
 			return nil, err
 		}
@@ -185,6 +198,8 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 			}
 
 			if uncompressed {
+				mipW, mipH := max(1, width>>mip), max(1, height>>mip)
+
 				faces[face].Mipmaps[mip], err = ktxUncompressedToTight(
 					buf, mipW, mipH, format.blockSize(),
 				)
@@ -194,18 +209,6 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 			} else {
 				faces[face].Mipmaps[mip] = buf
 			}
-
-			if faceCount == 6 {
-				pad := padding4(imageSize)
-				if _, err := io.CopyN(io.Discard, r, int64(pad)); err != nil {
-					return nil, err
-				}
-			}
-		}
-
-		pad := padding4(imageSize)
-		if _, err := io.CopyN(io.Discard, r, int64(pad)); err != nil {
-			return nil, err
 		}
 	}
 

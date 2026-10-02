@@ -6,9 +6,11 @@ package bcn
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
+	"io"
 	"testing"
 )
 
@@ -317,6 +319,150 @@ func TestKTXHeaderGeometry(t *testing.T) {
 
 			if len(tex.Faces[0].Mipmaps) != 1 || buf.Len() != 0 {
 				t.Fatalf("expected one mip level and no unread payload, got %+v and %d bytes", tex, buf.Len())
+			}
+		})
+	}
+}
+
+// TestKTXMipPayload checks the declared imageSize and the bytes left unread on failure.
+func TestKTXMipPayload(t *testing.T) {
+	tests := []struct {
+		want          error
+		name          string
+		unread        int
+		payload       int
+		width, height uint32
+		imageSize     uint32
+		metadata      uint32
+		format        Format
+	}{
+		{
+			name:      "short BC1 size",
+			format:    FormatBC1,
+			width:     8,
+			height:    4,
+			imageSize: 8,
+			payload:   16,
+			unread:    16,
+			want:      ErrMipmapSizeMismatch,
+		},
+		{
+			name:      "long BC1 size",
+			format:    FormatBC1,
+			width:     8,
+			height:    4,
+			imageSize: 20,
+			payload:   20,
+			unread:    20,
+			want:      ErrMipmapSizeMismatch,
+		},
+		{
+			name:      "short RGB8 size",
+			format:    FormatRGB8,
+			width:     3,
+			height:    2,
+			imageSize: 20,
+			payload:   24,
+			unread:    24,
+			want:      ErrMipmapSizeMismatch,
+		},
+		{
+			name:      "long RGB8 size",
+			format:    FormatRGB8,
+			width:     3,
+			height:    2,
+			imageSize: 28,
+			payload:   28,
+			unread:    28,
+			want:      ErrMipmapSizeMismatch,
+		},
+		{
+			name:    "zero RGB8 size",
+			format:  FormatRGB8,
+			width:   3,
+			height:  2,
+			payload: 24,
+		},
+		{
+			name:      "truncated BC1 payload",
+			format:    FormatBC1,
+			width:     8,
+			height:    4,
+			imageSize: 16,
+			payload:   15,
+			unread:    19,
+			want:      io.ErrUnexpectedEOF,
+		},
+		{
+			name:      "stream budget includes header",
+			format:    FormatBC1,
+			width:     32768,
+			height:    16384,
+			imageSize: 8,
+			payload:   8,
+			unread:    12,
+			want:      ErrKTXStreamTooLarge,
+		},
+		{
+			name:      "stream budget includes metadata",
+			format:    FormatBC1,
+			width:     4,
+			height:    4,
+			imageSize: 8,
+			metadata:  maxKTXStreamBytes - ktxHeaderSize - 4,
+			payload:   8,
+			unread:    12,
+			want:      ErrKTXStreamTooLarge,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			glType, typeSize, glFormat, internal, base, err := ktxHeaderFormats(test.format)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			header := KTXHeader{
+				Identifier:           KTXIdentifier,
+				Endianness:           KTXEndianness,
+				GlType:               glType,
+				GlTypeSize:           typeSize,
+				GlFormat:             glFormat,
+				GlInternalFormat:     internal,
+				GlBaseInternalFormat: base,
+				PixelWidth:           test.width,
+				PixelHeight:          test.height,
+				NumberOfFaces:        1,
+				NumberOfMipmapLevels: 1,
+				BytesOfKeyValueData:  test.metadata,
+			}
+
+			var data bytes.Buffer
+
+			if err := WriteKTXHeader(&data, &header); err != nil {
+				t.Fatal(err)
+			}
+
+			data.Write(binary.LittleEndian.AppendUint32(nil, test.imageSize))
+			data.Write(make([]byte, test.payload))
+
+			var r io.Reader = &data
+
+			if errors.Is(test.want, ErrKTXStreamTooLarge) {
+				r = io.LimitReader(r, int64(data.Len()))
+			}
+
+			tex, err := ReadKTX(r)
+			if !errors.Is(err, test.want) || data.Len() != test.unread {
+				t.Fatalf(
+					"ReadKTX error = %v, unread bytes = %d, want %v and %d",
+					err, data.Len(), test.want, test.unread,
+				)
+			}
+
+			if test.want == nil && len(tex.Faces[0].Mipmaps[0]) != 18 {
+				t.Fatal("expected 18 bytes of tight RGB8 data")
 			}
 		})
 	}
