@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning][].
 * Validate KTX mip sizes and reject truncated in-memory payloads
   before allocating them. Limit KTX streams of unknown length to 256 MiB,
   including the header and metadata.
+* Validate DDS face and mip layouts before writing,
+  and record the compressed top-level size in the DDS header.
 
 ## [0.7.0][] - 2026-08-02
 

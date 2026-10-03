@@ -223,7 +223,7 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 }
 
 // Write serializes the DDS to a stream.
-// The caller must populate Faces and Mipmaps consistently.
+// Inconsistent faces or mipmaps are rejected before writing.
 func (d *DDS) Write(w io.Writer) error {
 	if d == nil {
 		return ErrNilDDS
@@ -243,7 +243,8 @@ func (d *DDS) Write(w io.Writer) error {
 		return err
 	}
 
-	if !d.Format.isCompressed() {
+	compressed := d.Format.isCompressed()
+	if !compressed {
 		switch d.Format {
 		case FormatRGBA8,
 			FormatBGRA8,
@@ -272,31 +273,75 @@ func (d *DDS) Write(w io.Writer) error {
 		return ErrInvalidFaceCount
 	}
 
-	for i := range d.Faces {
-		if len(d.Faces[i].Mipmaps) == 0 {
+	if d.IsCubemap() && width != height {
+		return fmt.Errorf("non-square DDS cubemap %dx%d: %w", width, height, ErrInvalidDimensions)
+	}
+
+	mipCount := len(d.Faces[0].Mipmaps)
+	if mipCount == 0 {
+		return ErrEmptyMipmaps
+	}
+
+	for _, face := range d.Faces[1:] {
+		if len(face.Mipmaps) == 0 {
 			return ErrEmptyMipmaps
+		}
+
+		if len(face.Mipmaps) != mipCount {
+			return ErrMipmapCountMismatch
 		}
 	}
 
-	mipCount, err := uint32FromInt(len(d.Faces[0].Mipmaps))
+	// The larger dimension must still be at least one at the last mip level.
+	if max(width, height)>>(mipCount-1) == 0 {
+		return ErrInvalidDDSMipmapCount
+	}
+
+	mipCount32, err := uint32FromInt(mipCount)
 	if err != nil {
 		return err
 	}
 
-	var totalPayload int
+	var (
+		faceBytes  int
+		linearSize uint32
+	)
 
-	for _, face := range d.Faces {
-		for _, mip := range face.Mipmaps {
-			totalPayload, err = checkedAddInt(totalPayload, len(mip))
+	for mip := range mipCount {
+		mipW, mipH := max(1, d.Width>>mip), max(1, d.Height>>mip)
+
+		size, err := mipSize(d.Format, mipW, mipH)
+		if err != nil {
+			return err
+		}
+
+		if compressed && mip == 0 {
+			linearSize, err = uint32FromInt(size)
 			if err != nil {
 				return err
 			}
 		}
+
+		for i, face := range d.Faces {
+			if got := len(face.Mipmaps[mip]); got != size {
+				return fmt.Errorf("DDS face %d mip %d has %d bytes, want %d: %w",
+					i, mip, got, size, ErrMipmapSizeMismatch)
+			}
+		}
+
+		faceBytes, err = checkedAddInt(faceBytes, size)
+		if err != nil {
+			return err
+		}
+	}
+
+	if _, err := checkedMulInt(faceBytes, len(d.Faces)); err != nil {
+		return err
 	}
 
 	pitch := uint32(0)
 
-	if !d.Format.isCompressed() {
+	if !compressed {
 		pitchBytes, err := checkedMulInt(d.Width, d.Format.blockSize())
 		if err != nil {
 			return err
@@ -314,10 +359,11 @@ func (d *DDS) Write(w io.Writer) error {
 	hdr.Width = width
 	hdr.Height = height
 	hdr.Depth = 1
-	hdr.MipMapCount = mipCount
+	hdr.MipMapCount = mipCount32
+	hdr.PitchOrLinearSize = linearSize
 	hdr.Caps = DDSCapsTexture
 
-	if len(d.Faces[0].Mipmaps) > 1 {
+	if mipCount > 1 {
 		hdr.Flags |= DDSFlagMipmapCount
 		hdr.Caps |= DDSCapsComplex | DDSCapsMipmap
 	}

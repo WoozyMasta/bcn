@@ -173,7 +173,7 @@ func TestBC3NohqStyleMultiBlock(t *testing.T) {
 
 // TestDDSRoundTrip checks BCn image encoding and decoding through DDS.
 func TestDDSRoundTrip(t *testing.T) {
-	img := SolidImage(8, 8, color.NRGBA{R: 180, G: 60, B: 220, A: 255})
+	img := SolidImage(1, 1, color.NRGBA{R: 180, G: 60, B: 220, A: 255})
 
 	ds, err := EncodeDDS(img, FormatBC1)
 	if err != nil {
@@ -185,12 +185,24 @@ func TestDDSRoundTrip(t *testing.T) {
 		t.Fatalf("write dds: %v", err)
 	}
 
+	header, err := ReadDDSHeader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if header.Flags&DDSFlagLinearSize == 0 || header.PitchOrLinearSize != 8 {
+		t.Fatalf(
+			"expected BC1 linear size of 8 bytes, got %d with flags %#x",
+			header.PitchOrLinearSize, header.Flags,
+		)
+	}
+
 	read, err := ReadDDS(bytes.NewReader(buf.Bytes()))
 	if err != nil {
 		t.Fatalf("read dds: %v", err)
 	}
 
-	if read.Width != 8 || read.Height != 8 || read.Format != FormatBC1 {
+	if read.Width != 1 || read.Height != 1 || read.Format != FormatBC1 {
 		t.Fatalf("dds header mismatch")
 	}
 
@@ -217,16 +229,16 @@ func TestDDSRoundTrip(t *testing.T) {
 // TestDDSCubemapMipmaps checks DDS cubemap face and mipmap round-tripping.
 func TestDDSCubemapMipmaps(t *testing.T) {
 	images := []image.Image{
-		SolidImage(8, 8, color.NRGBA{R: 255, G: 0, B: 0, A: 255}),
-		SolidImage(8, 8, color.NRGBA{R: 0, G: 255, B: 0, A: 255}),
-		SolidImage(8, 8, color.NRGBA{R: 0, G: 0, B: 255, A: 255}),
-		SolidImage(8, 8, color.NRGBA{R: 255, G: 255, B: 0, A: 255}),
-		SolidImage(8, 8, color.NRGBA{R: 255, G: 0, B: 255, A: 255}),
-		SolidImage(8, 8, color.NRGBA{R: 0, G: 255, B: 255, A: 255}),
+		SolidImage(7, 7, color.NRGBA{R: 255, G: 0, B: 0, A: 255}),
+		SolidImage(7, 7, color.NRGBA{R: 0, G: 255, B: 0, A: 255}),
+		SolidImage(7, 7, color.NRGBA{R: 0, G: 0, B: 255, A: 255}),
+		SolidImage(7, 7, color.NRGBA{R: 255, G: 255, B: 0, A: 255}),
+		SolidImage(7, 7, color.NRGBA{R: 255, G: 0, B: 255, A: 255}),
+		SolidImage(7, 7, color.NRGBA{R: 0, G: 255, B: 255, A: 255}),
 	}
 	opts := &EncodeOptions{GenerateMipmaps: true, QualityLevel: QualityLevelFast}
 
-	ds, err := EncodeDDSWithOptions(images, FormatBC1, opts)
+	ds, err := EncodeDDSWithOptions(images, FormatBC3, opts)
 	if err != nil {
 		t.Fatalf("encode cubemap: %v", err)
 	}
@@ -242,6 +254,18 @@ func TestDDSCubemapMipmaps(t *testing.T) {
 	buf := &bytes.Buffer{}
 	if err := ds.Write(buf); err != nil {
 		t.Fatalf("write dds: %v", err)
+	}
+
+	header, err := ReadDDSHeader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if header.Flags&DDSFlagLinearSize == 0 || header.PitchOrLinearSize != 64 {
+		t.Fatalf(
+			"expected BC3 linear size of 64 bytes, got %d with flags %#x",
+			header.PitchOrLinearSize, header.Flags,
+		)
 	}
 
 	read, err := ReadDDS(bytes.NewReader(buf.Bytes()))

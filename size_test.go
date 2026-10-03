@@ -349,6 +349,102 @@ func TestContainerReadersRejectDimensionsThatDoNotFitInt(t *testing.T) {
 	})
 }
 
+// TestDDSWriterRejectsInvalidLayout checks validation before writing any bytes.
+func TestDDSWriterRejectsInvalidLayout(t *testing.T) {
+	block := make([]byte, 8)
+	face := Face{Mipmaps: [][]byte{block}}
+	chain := Face{Mipmaps: [][]byte{block, block}}
+
+	tests := []struct {
+		want          error
+		name          string
+		faces         []Face
+		width, height int
+		format        Format
+	}{
+		{
+			name:   "short BC1 mip",
+			format: FormatBC1,
+			width:  4,
+			height: 4,
+			faces:  []Face{{Mipmaps: [][]byte{block[:7]}}},
+			want:   ErrMipmapSizeMismatch,
+		},
+		{
+			name:   "empty BC1 mip",
+			format: FormatBC1,
+			width:  4,
+			height: 4,
+			faces:  []Face{{Mipmaps: [][]byte{nil}}},
+			want:   ErrMipmapSizeMismatch,
+		},
+		{
+			name:   "long RGB8 mip",
+			format: FormatRGB8,
+			width:  3,
+			height: 2,
+			faces:  []Face{{Mipmaps: [][]byte{make([]byte, 20)}}},
+			want:   ErrMipmapSizeMismatch,
+		},
+		{
+			name:   "excess mip levels",
+			format: FormatBC1,
+			width:  1,
+			height: 1,
+			faces:  []Face{chain},
+			want:   ErrInvalidDDSMipmapCount,
+		},
+		{
+			name:   "rectangular cubemap",
+			format: FormatBC1,
+			width:  4,
+			height: 3,
+			faces:  []Face{face, face, face, face, face, face},
+			want:   ErrInvalidDimensions,
+		},
+		{
+			name:   "unequal mip counts",
+			format: FormatBC1,
+			width:  4,
+			height: 4,
+			faces:  []Face{face, face, face, face, face, chain},
+			want:   ErrMipmapCountMismatch,
+		},
+		{
+			name:   "short mip on last cube face",
+			format: FormatBC1,
+			width:  4,
+			height: 4,
+			faces:  []Face{chain, chain, chain, chain, chain, {Mipmaps: [][]byte{block, block[:7]}}},
+			want:   ErrMipmapSizeMismatch,
+		},
+		{
+			name:   "unrepresentable linear size",
+			format: FormatBC3,
+			width:  65536,
+			height: 65536,
+			faces:  []Face{{Mipmaps: [][]byte{make([]byte, 16)}}},
+			want:   ErrSizeOverflow,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			d := DDS{Format: test.format, Width: test.width, Height: test.height, Faces: test.faces}
+
+			var dst bytes.Buffer
+
+			if err := d.Write(&dst); !errors.Is(err, test.want) {
+				t.Fatalf("DDS.Write error = %v, want %v", err, test.want)
+			}
+
+			if dst.Len() != 0 {
+				t.Fatalf("DDS.Write wrote %d bytes before rejecting the layout", dst.Len())
+			}
+		})
+	}
+}
+
 // TestKTXWriterValidatesRawMipBeforeWriting protects against a partial header on invalid sizes.
 func TestKTXWriterValidatesRawMipBeforeWriting(t *testing.T) {
 	k := &KTX{
