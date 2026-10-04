@@ -445,27 +445,83 @@ func TestDDSWriterRejectsInvalidLayout(t *testing.T) {
 	}
 }
 
-// TestKTXWriterValidatesRawMipBeforeWriting protects against a partial header on invalid sizes.
-func TestKTXWriterValidatesRawMipBeforeWriting(t *testing.T) {
-	k := &KTX{
-		Format: FormatRGBA8,
-		Width:  2,
-		Height: 2,
-		Faces: []Face{{
-			Mipmaps: [][]byte{make([]byte, 4)},
-		}},
+// TestKTXWriterRejectsInvalidLayout checks validation before writing any bytes.
+func TestKTXWriterRejectsInvalidLayout(t *testing.T) {
+	block := make([]byte, 8)
+	face := Face{Mipmaps: [][]byte{block}}
+	shortChain := Face{Mipmaps: [][]byte{block, block[:7]}}
+
+	tests := []struct {
+		want          error
+		name          string
+		faces         []Face
+		width, height int
+		format        Format
+	}{
+		{
+			name:   "short RGBA8 mip",
+			format: FormatRGBA8,
+			width:  2,
+			height: 2,
+			faces:  []Face{{Mipmaps: [][]byte{make([]byte, 4)}}},
+			want:   ErrMipmapSizeMismatch,
+		},
+		{
+			name:   "trailing RGB8 bytes",
+			format: FormatRGB8,
+			width:  3,
+			height: 2,
+			faces:  []Face{{Mipmaps: [][]byte{make([]byte, 19)}}},
+			want:   ErrMipmapSizeMismatch,
+		},
+		{
+			name:   "long BC1 mip",
+			format: FormatBC1,
+			width:  4,
+			height: 4,
+			faces:  []Face{{Mipmaps: [][]byte{make([]byte, 9)}}},
+			want:   ErrMipmapSizeMismatch,
+		},
+		{
+			name:   "same short mip on all cube faces",
+			format: FormatBC1,
+			width:  4,
+			height: 4,
+			faces:  []Face{shortChain, shortChain, shortChain, shortChain, shortChain, shortChain},
+			want:   ErrMipmapSizeMismatch,
+		},
+		{
+			name:   "excess mip levels",
+			format: FormatBC1,
+			width:  1,
+			height: 1,
+			faces:  []Face{{Mipmaps: [][]byte{block, block}}},
+			want:   ErrInvalidKTXMipmapCount,
+		},
+		{
+			name:   "rectangular cubemap",
+			format: FormatBC1,
+			width:  4,
+			height: 3,
+			faces:  []Face{face, face, face, face, face, face},
+			want:   ErrInvalidDimensions,
+		},
 	}
 
-	var dst bytes.Buffer
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			k := KTX{Format: test.format, Width: test.width, Height: test.height, Faces: test.faces}
 
-	err := k.Write(&dst)
+			var dst bytes.Buffer
 
-	if !errors.Is(err, ErrMipmapSizeMismatch) {
-		t.Fatalf("KTX.Write error = %v, want ErrMipmapSizeMismatch", err)
-	}
+			if err := k.Write(&dst); !errors.Is(err, test.want) {
+				t.Fatalf("KTX.Write error = %v, want %v", err, test.want)
+			}
 
-	if dst.Len() != 0 {
-		t.Fatalf("KTX.Write wrote %d bytes before rejecting the mip size", dst.Len())
+			if dst.Len() != 0 {
+				t.Fatalf("KTX.Write wrote %d bytes before rejecting the layout", dst.Len())
+			}
+		})
 	}
 }
 

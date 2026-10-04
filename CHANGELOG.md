@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning][].
   including the header and metadata.
 * Validate DDS face and mip layouts before writing,
   and record the compressed top-level size in the DDS header.
+* Validate KTX cubemap geometry, mip counts,
+  and exact mip lengths before writing.
+  Uncompressed mipmaps must contain only tightly packed pixels.
 
 ## [0.7.0][] - 2026-08-02
 

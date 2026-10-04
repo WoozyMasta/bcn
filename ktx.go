@@ -242,7 +242,8 @@ func DecodeKTXWithOptions(r io.Reader, opts *DecodeOptions) (*KTX, *image.NRGBA,
 }
 
 // Write serializes the KTX to a stream.
-// The caller must populate Faces and Mipmaps consistently.
+// Each mipmap must contain exactly the bytes for its dimensions and format.
+// Uncompressed mipmaps use tightly packed rows.
 func (k *KTX) Write(w io.Writer) error {
 	if k == nil {
 		return ErrNilKTX
@@ -252,7 +253,8 @@ func (k *KTX) Write(w io.Writer) error {
 		return ErrInvalidDimensions
 	}
 
-	if !k.Format.isCompressed() {
+	compressed := k.Format.isCompressed()
+	if !compressed {
 		switch k.Format {
 		case FormatR8, FormatRG8,
 			FormatRGB8, FormatBGR8,
@@ -295,6 +297,15 @@ func (k *KTX) Write(w io.Writer) error {
 		return err
 	}
 
+	if k.IsCubemap() && width != height {
+		return fmt.Errorf("non-square KTX cubemap %dx%d: %w", width, height, ErrInvalidDimensions)
+	}
+
+	// The larger dimension must still be at least one at the last mip level.
+	if max(width, height)>>(mipCount-1) == 0 {
+		return ErrInvalidKTXMipmapCount
+	}
+
 	faceCount, err := uint32FromInt(len(k.Faces))
 	if err != nil {
 		return err
@@ -305,51 +316,33 @@ func (k *KTX) Write(w io.Writer) error {
 		return err
 	}
 
-	imageSizes := make([]uint32, mipCount)
+	// Dimensions are uint32, allowing at most 32 mip levels.
+	var imageSizes [32]uint32
 
 	var totalPayload int
 
 	for mip := range mipCount {
-		mipW, mipH := k.Width, k.Height
-		for range mip {
-			if mipW > 1 {
-				mipW >>= 1
-			}
+		mipW, mipH := max(1, k.Width>>mip), max(1, k.Height>>mip)
 
-			if mipH > 1 {
-				mipH >>= 1
-			}
+		tightSize, err := mipSize(k.Format, mipW, mipH)
+		if err != nil {
+			return err
 		}
 
-		if k.Format.isCompressed() {
-			imageSize, err := uint32FromInt(len(k.Faces[0].Mipmaps[mip]))
-			if err != nil {
-				return err
-			}
-
-			imageSizes[mip] = imageSize
-			for face := 1; face < len(k.Faces); face++ {
-				if len(k.Faces[face].Mipmaps[mip]) != len(k.Faces[0].Mipmaps[mip]) {
-					return ErrMipmapSizeMismatch
-				}
-			}
+		if compressed {
+			imageSizes[mip], err = uint32FromInt(tightSize)
 		} else {
-			imageSize, err := ktxUncompressedMipSize(mipW, mipH, k.Format.blockSize())
-			if err != nil {
-				return err
-			}
+			imageSizes[mip], err = ktxUncompressedMipSize(mipW, mipH, k.Format.blockSize())
+		}
 
-			imageSizes[mip] = imageSize
+		if err != nil {
+			return err
+		}
 
-			tightSize, err := checkedPixelBytes(mipW, mipH, k.Format.blockSize())
-			if err != nil {
-				return err
-			}
-
-			for face := range k.Faces {
-				if len(k.Faces[face].Mipmaps[mip]) < tightSize {
-					return ErrMipmapSizeMismatch
-				}
+		for i, face := range k.Faces {
+			if got := len(face.Mipmaps[mip]); got != tightSize {
+				return fmt.Errorf("KTX face %d mip %d has %d bytes, want %d: %w",
+					i, mip, got, tightSize, ErrMipmapSizeMismatch)
 			}
 		}
 
@@ -420,7 +413,7 @@ func (k *KTX) Write(w io.Writer) error {
 		// Encode each face/mipmap
 		for face := 0; face < len(k.Faces); face++ {
 			faceMip := k.Faces[face].Mipmaps[mip]
-			if k.Format.isCompressed() {
+			if compressed {
 				if _, err := w.Write(faceMip); err != nil {
 					return err
 				}
