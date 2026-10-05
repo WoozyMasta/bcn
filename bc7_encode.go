@@ -6,7 +6,7 @@ package bcn
 
 // BC7 (BPTC unorm) encoding.
 //
-// Each block is encoded by every applicable mode and the lowest-error result wins.
+// The lowest-error mode wins, and an exact match ends the search.
 // Opaque blocks use modes 6, 1, 3 and the three-subset modes 0/2;
 // alpha blocks use modes 6, 5, 4 and 7.
 // Each mode lives in its own bc7_mode*.go file;
@@ -32,6 +32,12 @@ func EncodeBC7WithOptions(rgba []byte, width, height int, opts *EncodeOptions) (
 // The extra modes run only when the quality level enables them.
 func encodeBlockBC7(block [16]rgba8, opts EncodeOptions) [16]byte {
 	best, bestErr := encodeBC7Mode6(block)
+
+	// Squared errors are nonnegative, and ties keep the first candidate.
+	if bestErr == 0 {
+		return best
+	}
+
 	consider := func(b [16]byte, err int, ok bool) {
 		if ok && err < bestErr {
 			best, bestErr = b, err
@@ -52,18 +58,38 @@ func encodeBlockBC7(block [16]rgba8, opts EncodeOptions) [16]byte {
 		b5, e5 := encodeBC7Mode5(block, rotations)
 		consider(b5, e5, true)
 
+		if bestErr == 0 {
+			return best
+		}
+
 		b4, e4 := encodeBC7Mode4(block, rotations)
 		consider(b4, e4, true)
+
+		if bestErr == 0 {
+			return best
+		}
+
 		consider(encodeBC7Mode7(block, n))
 	} else {
 		// Modes 1 and 3 use the same two-subset partition table,
 		// so rank once and reuse the candidate order for both expensive fit passes.
 		rank2Order := bc7Rank2SubsetN(&block, n)
 		consider(encodeBC7Mode1WithOrder(block, &rank2Order, n))
+
+		if bestErr == 0 {
+			return best
+		}
+
 		consider(encodeBC7Mode3WithOrder(block, &rank2Order, n))
 
-		if n >= 8 { // 3-subset search is reserved for the higher quality levels
+		// 3-subset search is reserved for the higher quality levels.
+		if n >= 8 && bestErr != 0 {
 			consider(encodeBC7Mode02(bc7Mode0Params, block, n))
+
+			if bestErr == 0 {
+				return best
+			}
+
 			consider(encodeBC7Mode02(bc7Mode2Params, block, n))
 		}
 	}
