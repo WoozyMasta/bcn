@@ -57,7 +57,8 @@ and this project adheres to [Semantic Versioning][].
 * Validate KTX cubemap geometry, mip counts,
   and exact mip lengths before writing.
   Uncompressed mipmaps must contain only tightly packed pixels.
-* Stop the BC7 mode search once a candidate reconstructs the block exactly.
+* Stop the BC6H and BC7 mode searches
+  once a candidate reconstructs the block exactly.
 
 ## [0.7.0][] - 2026-08-02
 

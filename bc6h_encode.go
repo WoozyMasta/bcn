@@ -921,6 +921,11 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 		}
 	}
 
+	// A zero decoded error is optimal, and ties keep the first candidate.
+	if bestErr == 0 {
+		return best
+	}
+
 	// modes 11, 12, 13: transformed 1-subset, try when quality >= 4
 	if quality >= 4 {
 		for _, modeIdx := range []int{11, 12, 13} {
@@ -973,6 +978,10 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 			}
 
 			tryCandidate(enc)
+
+			if bestErr == 0 {
+				return best
+			}
 		}
 	}
 
@@ -1094,6 +1103,10 @@ func encodeBlockBC6H(block [48]uint16, signed bool, quality int) [16]byte {
 				}
 
 				tryCandidate(packFuncs2Sub[mi](q0f, q1d, q2d, q3d, part, idx))
+
+				if bestErr == 0 {
+					return best
+				}
 			}
 		}
 	}
