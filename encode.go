@@ -497,7 +497,20 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 		workers = totalBlocks
 	}
 
-	if shouldParallelizeBlocks(totalBlocks, workers) {
+	// Reuse one fallback pool when an expensive BC7 encode has too few blocks per requested worker.
+	const bc7FallbackWorkers = 16
+
+	parallel := shouldParallelizeBlocks(totalBlocks, workers)
+	if !parallel &&
+		format == FormatBC7 &&
+		options.QualityLevel >= 4 &&
+		workers > bc7FallbackWorkers &&
+		shouldParallelizeBlocks(totalBlocks, bc7FallbackWorkers) {
+		workers = bc7FallbackWorkers
+		parallel = true
+	}
+
+	if parallel {
 		// Encode worker ranges directly into preallocated output block slices.
 		pool := getEncodePool(workers)
 

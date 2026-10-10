@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning][].
   Uncompressed mipmaps must contain only tightly packed pixels.
 * Stop the BC6H and BC7 mode searches
   once a candidate reconstructs the block exactly.
+* Reuse a smaller worker pool for BC7 quality levels 4 and above
+  when the selected worker count would otherwise force serial encoding.
 
 ## [0.7.0][] - 2026-08-02
 

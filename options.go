@@ -72,7 +72,7 @@ type EncodeOptions struct {
 	// The refit trades some encode speed for higher quality.
 	QualityLevel int
 	// Workers controls parallel block encoding. 0 = auto (GOMAXPROCS), 1 = disable parallelism,
-	// N > 1 = use N workers. Defaults to 0.
+	// N > 1 = use at most N workers. Defaults to 0.
 	Workers int
 	// GenerateMipmaps enables mipmap generation from the input image.
 	GenerateMipmaps bool
