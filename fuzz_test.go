@@ -8,7 +8,9 @@ import "testing"
 
 // FuzzScoreBC1Palette compares the score kernel with the scalar reference.
 func FuzzScoreBC1Palette(f *testing.F) {
-	f.Add(make([]byte, 67))
+	seed := make([]byte, 67)
+	seed[64] = 1
+	f.Add(seed)
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if len(data) < 67 {
 			return

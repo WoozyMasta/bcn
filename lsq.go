@@ -53,7 +53,7 @@ type lsqAlphaSums struct {
 // lsqColorRefine polishes an ordered BC1 endpoint pair with iterated
 // least-squares fitting. seedErr is the current block error of (c0, c1);
 // candidates are accepted only when they strictly improve it.
-// The returned pair is ordered per hasAlpha (4-color when opaque, 3-color when alpha).
+// The returned pair follows the endpoint order for its alpha mode.
 func lsqColorRefine(
 	block [16]rgba8,
 	c0, c1 uint16,
@@ -109,6 +109,11 @@ func lsqColorSolve(
 	alphaThreshold uint8,
 	w rgbWeightsFP,
 ) (uint16, uint16, bool) {
+	// All opaque entries coincide, leaving no span for an endpoint fit.
+	if !hasAlpha && c0 == c1 {
+		return 0, 0, false
+	}
+
 	palette := bc1Palette(c0, c1)
 
 	d := 3

@@ -222,8 +222,7 @@ func TestPackBC1IndicesEquivalence(t *testing.T) {
 }
 
 // TestScoreBC1PaletteEquivalence verifies the AVX2 block-error kernel against
-// the scalar opaque-mode reference over random blocks, endpoint pairs (both
-// 3-color and 4-color palette modes) and weights.
+// the scalar opaque-mode reference over random blocks, distinct endpoint pairs and weights.
 func TestScoreBC1PaletteEquivalence(t *testing.T) {
 	state := uint32(0x5DEECE66)
 	next := func() uint32 {
@@ -250,9 +249,9 @@ func TestScoreBC1PaletteEquivalence(t *testing.T) {
 
 		c0 := uint16(next()) // #nosec G115 // low 16 bits intentionally form a packed endpoint.
 		c1 := uint16(next()) // #nosec G115 // low 16 bits intentionally form a packed endpoint.
-		// Half the cases force c0 == c1 (3-color palette with black entry 3).
-		if next()&3 == 0 {
-			c1 = c0
+
+		if c0 == c1 {
+			continue
 		}
 
 		w := weights[next()%uint32(len(weights))]

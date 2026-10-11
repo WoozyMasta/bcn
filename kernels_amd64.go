@@ -80,10 +80,10 @@ func packBC1IndicesASM(
 }
 
 // scoreBC1PaletteASM returns the total weighted block error of one opaque-mode
-// BC1 endpoint pair via the AVX2 kernel. Returns ok=false when AVX2 is
-// unavailable and the caller must use the scalar path.
+// BC1 endpoint pair via the AVX2 kernel.
+// Equal endpoints need the scalar path to exclude the transparent entry.
 func scoreBC1PaletteASM(block *[16]rgba8, c0, c1 uint16, w rgbWeightsFP) (int64, bool) {
-	if !simd.HasAVX2 {
+	if !simd.HasAVX2 || c0 == c1 {
 		return 0, false
 	}
 

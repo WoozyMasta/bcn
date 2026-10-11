@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning][].
 * Reject BC6H and unknown formats
   before byte-image allocation or worker dispatch.
 * Prevent BC1/2/3 encoding panics from oversized `ColorStep` overrides.
+* Preserve opacity when BC1 encoding selects equal RGB565 endpoints.
 * Correct Float32-to-Float16 rounding
   when subnormal values round up to the smallest normal.
 * Normalize BC6H encoder inputs: NaNs and unsigned negatives become zero,

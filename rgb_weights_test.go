@@ -226,6 +226,48 @@ func TestBC2FinalIndicesUseRGBWeights(t *testing.T) {
 	}
 }
 
+// TestBC1OpaqueEqualEndpoints checks that an opaque block cannot select transparency.
+func TestBC1OpaqueEqualEndpoints(t *testing.T) {
+	source := bytes.Repeat([]byte{255, 0, 0, 255, 0, 255, 0, 255}, 8)
+	block := extractBlock(source, 4, 4, 0, 0)
+
+	usePCA := true
+	options := &EncodeOptions{
+		QualityLevel: QualityLevelFast,
+		Refinement:   &RefinementOptions{UsePCA: &usePCA},
+	}
+
+	encoded, err := EncodeBC1WithOptions(source, 4, 4, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c0 := binary.LittleEndian.Uint16(encoded)
+	c1 := binary.LittleEndian.Uint16(encoded[2:])
+
+	if c0 != c1 {
+		t.Fatalf("expected equal endpoints, got %04x and %04x", c0, c1)
+	}
+
+	decoded, err := DecodeBC1(encoded, 4, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := range block {
+		if got := decoded[i*4+3]; got != 255 {
+			t.Fatalf("pixel %d alpha = %d, want 255 (encoded %x)", i, got, encoded)
+		}
+	}
+
+	want := decodedRGBError(source, decoded, defaultWeightsFP)
+	if got := bc1BlockError(
+		block, c0, c1, false, 0, defaultWeightsFP, maxBlockErr,
+	); got != want {
+		t.Fatalf("weighted score = %d, want decoded error %d", got, want)
+	}
+}
+
 // TestBC23PCAEndpointPalette checks color indices when PCA returns reversed endpoints.
 func TestBC23PCAEndpointPalette(t *testing.T) {
 	var source [64]byte

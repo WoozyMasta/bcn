@@ -170,8 +170,14 @@ func encodeBlockBC1WithOptions(block [16]rgba8, opts EncodeOptions) [8]byte {
 	}
 
 	c0, c1 = orderBC1(c0, c1, hasAlpha)
-	palette := bc1Palette(c0, c1)
-	indices := packBC1IndicesWeighted(block, palette, hasAlpha, opts.AlphaThreshold, w)
+
+	var indices uint32
+
+	// With equal endpoints, all three opaque entries have the same color.
+	if hasAlpha || c0 != c1 {
+		palette := bc1Palette(c0, c1)
+		indices = packBC1IndicesWeighted(block, palette, hasAlpha, opts.AlphaThreshold, w)
+	}
 
 	var out [8]byte
 
@@ -410,8 +416,8 @@ func bc1Refine(
 }
 
 // bc1BlockError measures total weighted color error for one candidate block encoding.
-// The opaque path uses the AVX2 score kernel (exact total) when available;
-// the scalar path stops accumulating once the partial sum reaches cutoff.
+// Opaque candidates with distinct endpoints use the AVX2 score kernel when available.
+// The scalar path stops accumulating once the partial sum reaches cutoff.
 // Per-pixel errors are non-negative, so a candidate that hits the cutoff can never beat the current best,
 // and callers comparing with strict < reject it either way - making the exact-total kernel
 // and the cutoff scalar interchangeable for the winner.
@@ -456,8 +462,13 @@ func bc1BlockErrorScalar(
 			}
 		}
 	} else {
+		limit := 4
+		if c0 == c1 {
+			limit = 3
+		}
+
 		for _, px := range block {
-			err += int64(bestErrorWeighted(&palette, px, w, 4))
+			err += int64(bestErrorWeighted(&palette, px, w, limit))
 			if err >= cutoff {
 				return err
 			}
