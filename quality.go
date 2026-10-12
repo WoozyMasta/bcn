@@ -6,7 +6,9 @@ package bcn
 
 import "math"
 
-// bc1ColorEndpoints chooses color endpoints using the supplied RGB weights for refinement.
+// bc1ColorEndpoints chooses BC2/BC3 color endpoints using the supplied RGB weights.
+// Descending endpoint order keeps the opaque BC1 refinement equivalent to the four-color palette.
+// At equality, all opaque entries have the same color.
 func bc1ColorEndpoints(block [16]rgba8, opts EncodeOptions, w rgbWeightsFP) (uint16, uint16) {
 	settings := qualitySettingsForOpts(opts)
 

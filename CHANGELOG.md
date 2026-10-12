@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning][].
 * Avoid scoring repeated alpha candidates in BC4 and BC5 encoding,
   including signed variants.
 * Use the same RGB weights for BC2 color endpoint fitting and index selection.
-* Fix BC2 and BC3 color indices when PCA returns endpoints in reverse order.
+* Fix BC2 and BC3 color indices when PCA returns equal or reversed endpoints.
 * Convert premultiplied images to straight alpha
   before encoding or generating mipmaps.
 * Reject invalid KTX face counts, cubemap dimensions,

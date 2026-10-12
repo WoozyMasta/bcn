@@ -268,7 +268,7 @@ func TestBC1OpaqueEqualEndpoints(t *testing.T) {
 	}
 }
 
-// TestBC23PCAEndpointPalette checks color indices when PCA returns reversed endpoints.
+// TestBC23PCAEndpointPalette checks color indices when PCA returns reversed or equal endpoints.
 func TestBC23PCAEndpointPalette(t *testing.T) {
 	var source [64]byte
 
@@ -309,6 +309,39 @@ func TestBC23PCAEndpointPalette(t *testing.T) {
 
 			if got := decodedRGBError(source[:], decoded, defaultWeightsFP); got != minimum {
 				t.Fatalf("decoded weighted error = %d, minimum = %d", got, minimum)
+			}
+		})
+
+		t.Run(format.String()+"/equal", func(t *testing.T) {
+			source := bytes.Repeat([]byte{255, 0, 0, 255, 0, 255, 0, 255}, 8)
+			block := extractBlock(source, 4, 4, 0, 0)
+
+			encoded, err := encodeBlocksWithOptions(source, 4, 4, format, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			c0 := binary.LittleEndian.Uint16(encoded[8:10])
+			c1 := binary.LittleEndian.Uint16(encoded[10:12])
+
+			if c0 != c1 {
+				t.Fatalf("expected equal endpoints, got %04x and %04x", c0, c1)
+			}
+
+			decoded, err := decodeBlocks(encoded, 4, 4, format)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			want := decodedRGBError(source, decoded, defaultWeightsFP)
+			if got := bc1BlockError(
+				block, c0, c1, false, 0, defaultWeightsFP, maxBlockErr,
+			); got != want {
+				t.Fatalf("weighted score = %d, want decoded error %d", got, want)
+			}
+
+			if indices := binary.LittleEndian.Uint32(encoded[12:]); indices != 0 {
+				t.Fatalf("color indices = %08x, want index 0 for each texel", indices)
 			}
 		})
 	}
