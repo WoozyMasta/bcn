@@ -69,3 +69,101 @@ func TestDDSDX10BCSRGBRead(t *testing.T) {
 		})
 	}
 }
+
+// TestReadDDSGeometry checks that malformed headers leave their payload unread.
+func TestReadDDSGeometry(t *testing.T) {
+	const cubeCaps = DDSCaps2Cubemap | ddsCaps2CubemapFaces
+
+	tests := []struct {
+		name         string
+		want         error
+		caps2        uint32
+		misc         uint32
+		depth        uint32
+		dx10         bool
+		badPixelSize bool
+		rectangular  bool
+	}{
+		{name: "pixel format size", badPixelSize: true, want: ErrInvalidDDSPixelFormatSize},
+		{name: "legacy volume", depth: 4, want: ErrUnsupportedDDSResourceDimension},
+		{name: "DX10 cube only", dx10: true, misc: ddsMiscTextureCube, want: ErrInvalidFaceCount},
+		{name: "legacy cube only", dx10: true, caps2: cubeCaps, want: ErrInvalidFaceCount},
+		{name: "partial cube", caps2: cubeCaps &^ ddsCaps2CubemapNegZ, want: ErrInvalidFaceCount},
+		{name: "orphan cube face", caps2: ddsCaps2CubemapPosX, want: ErrInvalidFaceCount},
+		{name: "rectangular cube", caps2: cubeCaps, rectangular: true, want: ErrInvalidDimensions},
+		{name: "valid DX10 cube", dx10: true, caps2: cubeCaps, misc: ddsMiscTextureCube},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			header := DDSHeader{
+				Size:   DDSHeaderSize,
+				Width:  4,
+				Height: 4,
+				Depth:  tt.depth,
+				Caps2:  tt.caps2,
+				PixelFormat: DDSPixelFormat{
+					Size:   DDSPixelFormatSize,
+					Flags:  DDSPFFourCC,
+					FourCC: makeFourCC('D', 'X', 'T', '5'),
+				},
+			}
+			if tt.badPixelSize {
+				header.PixelFormat.Size = 0
+			}
+
+			if tt.rectangular {
+				header.Height = 2
+			}
+
+			if tt.dx10 {
+				header.PixelFormat.FourCC = DDSFourCCDX10
+			}
+
+			var buf bytes.Buffer
+
+			if err := WriteDDSMagic(&buf); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := WriteDDSHeader(&buf, &header); err != nil {
+				t.Fatal(err)
+			}
+
+			if tt.dx10 {
+				dx10 := DDSHeaderDX10{
+					DXGIFormat:        77,
+					ResourceDimension: 3,
+					ArraySize:         1,
+					MiscFlag:          tt.misc,
+				}
+				if err := binary.Write(&buf, binary.LittleEndian, &dx10); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			const payloadSize = 6 * 16 // One BC3 block per face.
+
+			buf.Write(make([]byte, payloadSize))
+
+			texture, err := ReadDDS(&buf)
+			if tt.want != nil {
+				if buf.Len() != payloadSize {
+					t.Errorf("remaining payload = %d bytes, want %d", buf.Len(), payloadSize)
+				}
+
+				requireAPIError(t, err, tt.want)
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !texture.IsCubemap() || buf.Len() != 0 {
+				t.Fatalf("ReadDDS returned %d faces with %d bytes unread", len(texture.Faces), buf.Len())
+			}
+		})
+	}
+}

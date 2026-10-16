@@ -13,9 +13,6 @@ import (
 )
 
 const (
-	// ddsMagic is the file signature "DDS ".
-	ddsMagic = DDSMagic
-
 	// maxDDSStreamBytes bounds header-driven allocations for readers of unknown length.
 	maxDDSStreamBytes = 256 << 20
 
@@ -31,6 +28,13 @@ const (
 	ddsCaps2CubemapPosZ = 0x4000
 	// ddsCaps2CubemapNegZ marks the negative Z face in DDS caps2.
 	ddsCaps2CubemapNegZ = 0x8000
+	// ddsCaps2CubemapFaces masks all six face flags in DDS caps2.
+	ddsCaps2CubemapFaces = ddsCaps2CubemapPosX | ddsCaps2CubemapNegX | ddsCaps2CubemapPosY |
+		ddsCaps2CubemapNegY | ddsCaps2CubemapPosZ | ddsCaps2CubemapNegZ
+	// ddsCaps2Volume marks a volume texture in DDS caps2.
+	ddsCaps2Volume = 0x200000
+	// ddsMiscTextureCube marks a cubemap in the DX10 extension.
+	ddsMiscTextureCube = 0x4
 )
 
 // Face contains all mip levels for a single face.
@@ -58,25 +62,17 @@ func (d *DDS) IsCubemap() bool {
 // For readers other than [bytes.Reader] and [bytes.Buffer], ReadDDS returns
 // [ErrDDSStreamTooLarge] if the declared size including headers exceeds 256 MiB.
 func ReadDDS(r io.Reader) (*DDS, error) {
-	var magic uint32
-
-	if err := binary.Read(r, binary.LittleEndian, &magic); err != nil {
-		return nil, err
-	}
-
-	if magic != ddsMagic {
-		return nil, ErrInvalidDDSMagic
-	}
-
 	var header DDSHeader
 
-	if err := binary.Read(r, binary.LittleEndian, &header); err != nil {
+	if err := readDDSHeader(r, &header); err != nil {
 		return nil, err
 	}
 
-	if header.Size != DDSHeaderSize {
-		return nil, ErrInvalidDDSHeaderSize
+	if header.Depth > 1 || header.Flags&DDSFlagDepth != 0 || header.Caps2&ddsCaps2Volume != 0 {
+		return nil, ErrUnsupportedDDSResourceDimension
 	}
+
+	cubemap := header.Caps2&DDSCaps2Cubemap != 0
 
 	format, dx10, err := ddsFormatFromHeader(r, &header)
 	if err != nil {
@@ -90,6 +86,12 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 
 		if dx10.ArraySize != 1 {
 			return nil, ErrDDSArrayNotSupported
+		}
+
+		if cubemap != (dx10.MiscFlag&ddsMiscTextureCube != 0) {
+			return nil, fmt.Errorf(
+				"legacy and DX10 cubemap flags disagree: %w", ErrInvalidFaceCount,
+			)
 		}
 	}
 
@@ -121,7 +123,20 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 
 	faceCount := 1
 
-	if header.Caps2&DDSCaps2Cubemap != 0 {
+	faceFlags := header.Caps2 & ddsCaps2CubemapFaces
+	if (cubemap && faceFlags != ddsCaps2CubemapFaces) || (!cubemap && faceFlags != 0) {
+		return nil, fmt.Errorf(
+			"DDS cubemap face flags %#x: %w", faceFlags, ErrInvalidFaceCount,
+		)
+	}
+
+	if cubemap {
+		if width != height {
+			return nil, fmt.Errorf(
+				"DDS cubemap dimensions %dx%d: %w", width, height, ErrInvalidDimensions,
+			)
+		}
+
 		faceCount = 6
 	}
 
@@ -370,8 +385,7 @@ func (d *DDS) Write(w io.Writer) error {
 
 	if len(d.Faces) == 6 {
 		hdr.Caps |= DDSCapsComplex
-		hdr.Caps2 |= DDSCaps2Cubemap | ddsCaps2CubemapPosX | ddsCaps2CubemapNegX |
-			ddsCaps2CubemapPosY | ddsCaps2CubemapNegY | ddsCaps2CubemapPosZ | ddsCaps2CubemapNegZ
+		hdr.Caps2 |= DDSCaps2Cubemap | ddsCaps2CubemapFaces
 	}
 
 	hdr.PixelFormat.Size = DDSPixelFormatSize
@@ -547,7 +561,7 @@ func (d *DDS) Write(w io.Writer) error {
 		return fmt.Errorf("DDS encode format %d: %w", d.Format, ErrUnsupportedFormat)
 	}
 
-	if err := binary.Write(w, binary.LittleEndian, uint32(ddsMagic)); err != nil {
+	if err := WriteDDSMagic(w); err != nil {
 		return err
 	}
 
@@ -562,7 +576,7 @@ func (d *DDS) Write(w io.Writer) error {
 			ArraySize:         1,
 		}
 		if len(d.Faces) == 6 {
-			dx10.MiscFlag = 0x4 // D3D10_RESOURCE_MISC_TEXTURECUBE
+			dx10.MiscFlag = ddsMiscTextureCube
 		}
 
 		if err := binary.Write(w, binary.LittleEndian, &dx10); err != nil {

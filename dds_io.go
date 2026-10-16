@@ -11,28 +11,10 @@ import (
 
 // ReadDDSHeader reads DDS magic + header.
 func ReadDDSHeader(r io.Reader) (*DDSHeader, error) {
-	var magic uint32
-
-	if err := binary.Read(r, binary.LittleEndian, &magic); err != nil {
-		return nil, err
-	}
-
-	if magic != DDSMagic {
-		return nil, ErrInvalidDDSMagic
-	}
-
 	var h DDSHeader
 
-	if err := binary.Read(r, binary.LittleEndian, &h); err != nil {
+	if err := readDDSHeader(r, &h); err != nil {
 		return nil, err
-	}
-
-	if h.Size != DDSHeaderSize {
-		return nil, ErrInvalidDDSHeaderSize
-	}
-
-	if h.PixelFormat.Size != DDSPixelFormatSize {
-		return nil, ErrInvalidDDSPixelFormatSize
 	}
 
 	return &h, nil
@@ -69,4 +51,31 @@ func WriteDDSHeader(w io.Writer, h *DDSHeader) error {
 	}
 
 	return binary.Write(w, binary.LittleEndian, h)
+}
+
+// readDDSHeader reads and validates the common header into caller-owned storage.
+func readDDSHeader(r io.Reader, h *DDSHeader) error {
+	var magic uint32
+
+	if err := binary.Read(r, binary.LittleEndian, &magic); err != nil {
+		return err
+	}
+
+	if magic != DDSMagic {
+		return ErrInvalidDDSMagic
+	}
+
+	if err := binary.Read(r, binary.LittleEndian, h); err != nil {
+		return err
+	}
+
+	if h.Size != DDSHeaderSize {
+		return ErrInvalidDDSHeaderSize
+	}
+
+	if h.PixelFormat.Size != DDSPixelFormatSize {
+		return ErrInvalidDDSPixelFormatSize
+	}
+
+	return nil
 }
