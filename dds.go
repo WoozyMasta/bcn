@@ -59,6 +59,7 @@ func (d *DDS) IsCubemap() bool {
 
 // ReadDDS parses a DDS stream with BCn payload.
 // Cubemaps and mipmaps are supported; arrays are not.
+// Uncompressed textures require tightly packed rows.
 // For readers other than [bytes.Reader] and [bytes.Buffer], ReadDDS returns
 // [ErrDDSStreamTooLarge] if the declared size including headers exceeds 256 MiB.
 func ReadDDS(r io.Reader) (*DDS, error) {
@@ -138,6 +139,20 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 		}
 
 		faceCount = 6
+	}
+
+	if header.Flags&DDSFlagPitch != 0 && !format.isCompressed() {
+		rowBytes, err := checkedMulInt(width, format.blockSize())
+		if err != nil {
+			return nil, err
+		}
+
+		if int64(header.PitchOrLinearSize) != int64(rowBytes) {
+			return nil, fmt.Errorf(
+				"DDS row pitch %d, expected %d: %w",
+				header.PitchOrLinearSize, rowBytes, ErrInvalidImage,
+			)
+		}
 	}
 
 	var faceBytes int

@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning][].
 * Reject invalid DDS pixel format sizes, volume textures,
   and inconsistent or non-square cubemaps.
   Reject zero dimensions when reading DDS image config.
+* Reject declared row pitches that do not match tightly packed uncompressed DDS.
 * Use `ErrUnsupportedFormat` for unsupported pixel formats
   across codecs and containers. The former format errors are removed.
 * Make the internal destination buffer error `ErrBufferTooSmall` private.

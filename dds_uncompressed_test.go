@@ -21,6 +21,39 @@ func TestDDSUncompressedBGRA(t *testing.T) {
 	assertDDSUncompressedRoundTrip(t, FormatBGRA8, color.NRGBA{R: 5, G: 15, B: 25, A: 255})
 }
 
+// TestDDSUncompressedRejectsRowPadding checks that RGB8 padding is never decoded as pixels.
+func TestDDSUncompressedRejectsRowPadding(t *testing.T) {
+	header := CreateDDSHeaderRGBA8(2, 2, 1)
+	header.PitchOrLinearSize = 8 // Six pixel bytes plus two padding bytes.
+	header.PixelFormat.Flags = DDSPFRGB
+	header.PixelFormat.RGBBitCount = 24
+	header.PixelFormat.ABitMask = 0
+
+	payload := []byte{
+		255, 0, 0, 0, 255, 0, 0, 0,
+		0, 0, 255, 255, 255, 255, 0, 0,
+	}
+
+	var buf bytes.Buffer
+
+	if err := WriteDDSMagic(&buf); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteDDSHeader(&buf, header); err != nil {
+		t.Fatal(err)
+	}
+
+	buf.Write(payload)
+
+	_, _, err := DecodeDDS(&buf)
+	if buf.Len() != len(payload) {
+		t.Errorf("remaining payload = %d bytes, want %d", buf.Len(), len(payload))
+	}
+
+	requireAPIError(t, err, ErrInvalidImage)
+}
+
 // TestDDSUncompressedBGRX checks DDS decoding of BGRX pixels and opaque alpha.
 func TestDDSUncompressedBGRX(t *testing.T) {
 	img := SolidImage(1, 1, color.NRGBA{R: 5, G: 15, B: 25, A: 40})
@@ -373,7 +406,7 @@ func TestDDSDX10UncompressedRead(t *testing.T) {
 					Flags:             DDSFlagCaps | DDSFlagHeight | DDSFlagWidth | DDSFlagPitch | DDSFlagPixelFormat,
 					Width:             1,
 					Height:            1,
-					PitchOrLinearSize: 4,
+					PitchOrLinearSize: uint32(len(tt.payload)), // #nosec G115 // Each fixture contains one pixel of at most four bytes.
 					Caps:              DDSCapsTexture,
 					PixelFormat: DDSPixelFormat{
 						Size:   DDSPixelFormatSize,
