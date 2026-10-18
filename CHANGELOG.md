@@ -62,6 +62,10 @@ and this project adheres to [Semantic Versioning][].
 * Validate KTX cubemap geometry, mip counts,
   and exact mip lengths before writing.
   Uncompressed mipmaps must contain only tightly packed pixels.
+* Write KTX RGBA5551 and RGBA4444 as `GL_BGRA` with REV packed types
+  and interpret `GL_RGBA` REV input according to its declared channel order.
+  For files known to come from older BCN writers,
+  change `glFormat` from `GL_RGBA` to `GL_BGRA` to restore the intended colors.
 * Stop the BC6H and BC7 mode searches
   once a candidate reconstructs the block exactly.
 * Reuse a smaller worker pool for BC7 quality levels 4 and above

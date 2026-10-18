@@ -163,6 +163,94 @@ func TestKTXUncompressedRoundTrip(t *testing.T) {
 	}
 }
 
+// TestKTXPackedChannelOrder checks the GL_RGBA input and GL_BGRA output layouts.
+func TestKTXPackedChannelOrder(t *testing.T) {
+	tests := []struct {
+		format   Format
+		glType   uint32
+		internal uint32
+		pixel    color.NRGBA
+		rgbaWord uint16
+		bgraWord uint16
+	}{
+		{
+			format: FormatRGBA5551, glType: KTXGLUnsignedShort1555Rev, internal: KTXGLRGB5A1,
+			pixel: color.NRGBA{R: 255, G: 132, B: 8, A: 255}, rgbaWord: 0x861f, bgraWord: 0xfe01,
+		},
+		{
+			format: FormatRGBA4444, glType: KTXGLUnsignedShort4444Rev, internal: KTXGLRGBA4,
+			pixel: color.NRGBA{R: 255, G: 136, B: 17, A: 170}, rgbaWord: 0xa18f, bgraWord: 0xaf81,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.format.String(), func(t *testing.T) {
+			header := KTXHeader{
+				Identifier:           KTXIdentifier,
+				Endianness:           KTXEndianness,
+				GlType:               tt.glType,
+				GlTypeSize:           2,
+				GlFormat:             KTXGLRGBA,
+				GlInternalFormat:     tt.internal,
+				GlBaseInternalFormat: KTXGLRGBA,
+				PixelWidth:           5,
+				PixelHeight:          1,
+				NumberOfFaces:        1,
+				NumberOfMipmapLevels: 1,
+			}
+
+			var buf bytes.Buffer
+
+			if err := binary.Write(&buf, binary.LittleEndian, &header); err != nil {
+				t.Fatal(err)
+			}
+
+			mip := [16]byte{12} // imageSize, five uint16 pixels, then two bytes of row padding.
+			for i := 4; i < 14; i += 4 {
+				binary.LittleEndian.PutUint16(mip[i:], tt.rgbaWord)
+			}
+
+			buf.Write(mip[:])
+
+			_, img, err := DecodeKTX(&buf)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for x := range 5 {
+				want := color.NRGBA{}
+				if x%2 == 0 {
+					want = tt.pixel
+				}
+
+				if got := img.NRGBAAt(x, 0); got != want {
+					t.Errorf("GL_RGBA decoded pixel %d = %v, want %v", x, got, want)
+				}
+			}
+
+			tex, err := EncodeKTX(SolidImage(1, 1, tt.pixel), tt.format)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			buf.Reset()
+
+			if err := tex.Write(&buf); err != nil {
+				t.Fatal(err)
+			}
+
+			data := buf.Bytes()
+			if got := binary.LittleEndian.Uint32(data[24:]); got != KTXGLBGRA {
+				t.Errorf("glFormat = %#x, want GL_BGRA", got)
+			}
+
+			if got := binary.LittleEndian.Uint16(data[ktxHeaderSize+4:]); got != tt.bgraWord {
+				t.Errorf("GL_BGRA pixel = %#04x, want %#04x", got, tt.bgraWord)
+			}
+		})
+	}
+}
+
 // TestKTXUncompressedR8RG8 checks uncompressed single- and two-channel KTX data.
 func TestKTXUncompressedR8RG8(t *testing.T) {
 	img := SolidImage(3, 2, color.NRGBA{R: 10, G: 20, B: 30, A: 40})

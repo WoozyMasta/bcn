@@ -201,7 +201,7 @@ func ReadKTX(r io.Reader) (*KTX, error) {
 				mipW, mipH := max(1, width>>mip), max(1, height>>mip)
 
 				faces[face].Mipmaps[mip], err = ktxUncompressedToTight(
-					buf, mipW, mipH, format.blockSize(),
+					buf, mipW, mipH, format, header.GlFormat,
 				)
 				if err != nil {
 					return nil, err
@@ -529,10 +529,10 @@ func ktxHeaderFormats(
 		return KTXGLUnsignedShort565, 2, KTXGLRGB, KTXGLRGB565, KTXGLRGB, nil
 
 	case FormatRGBA5551:
-		return KTXGLUnsignedShort1555Rev, 2, KTXGLRGBA, KTXGLRGB5A1, KTXGLRGBA, nil
+		return KTXGLUnsignedShort1555Rev, 2, KTXGLBGRA, KTXGLRGB5A1, KTXGLRGBA, nil
 
 	case FormatRGBA4444:
-		return KTXGLUnsignedShort4444Rev, 2, KTXGLRGBA, KTXGLRGBA4, KTXGLRGBA, nil
+		return KTXGLUnsignedShort4444Rev, 2, KTXGLBGRA, KTXGLRGBA4, KTXGLRGBA, nil
 
 	case FormatRGB8:
 		return KTXGLUnsignedByte, 1, KTXGLRGB, KTXGLRGB8, KTXGLRGB, nil
@@ -553,14 +553,22 @@ func ktxFormatFromHeader(header *KTXHeader) (Format, error) {
 	}
 
 	if header.GlTypeSize == 2 {
+		rgbaOrBGRA := header.GlFormat == KTXGLRGBA || header.GlFormat == KTXGLBGRA
+
 		switch {
-		case header.GlType == KTXGLUnsignedShort565 && header.GlFormat == KTXGLRGB && header.GlInternalFormat == KTXGLRGB565:
+		case header.GlType == KTXGLUnsignedShort565 &&
+			header.GlFormat == KTXGLRGB &&
+			header.GlInternalFormat == KTXGLRGB565:
 			return FormatRGB565, nil
 
-		case header.GlType == KTXGLUnsignedShort1555Rev && header.GlFormat == KTXGLRGBA && header.GlInternalFormat == KTXGLRGB5A1:
+		case rgbaOrBGRA &&
+			header.GlType == KTXGLUnsignedShort1555Rev &&
+			header.GlInternalFormat == KTXGLRGB5A1:
 			return FormatRGBA5551, nil
 
-		case header.GlType == KTXGLUnsignedShort4444Rev && header.GlFormat == KTXGLRGBA && header.GlInternalFormat == KTXGLRGBA4:
+		case rgbaOrBGRA &&
+			header.GlType == KTXGLUnsignedShort4444Rev &&
+			header.GlInternalFormat == KTXGLRGBA4:
 			return FormatRGBA4444, nil
 		}
 	}
@@ -665,9 +673,9 @@ func ktxUncompressedMipSize(width, height, bytesPerPixel int) (uint32, error) {
 	return uint32FromInt(size)
 }
 
-// ktxUncompressedToTight converts bottom-up, row-padded KTX pixels to tight top-down data.
-func ktxUncompressedToTight(buf []byte, width, height, bytesPerPixel int) ([]byte, error) {
-	tightRowBytes, rowStride, err := checkedAlignedRowBytes(width, bytesPerPixel, 4)
+// ktxUncompressedToTight converts row-padded KTX pixels to the internal top-down layout.
+func ktxUncompressedToTight(buf []byte, width, height int, format Format, glFormat uint32) ([]byte, error) {
+	tightRowBytes, rowStride, err := checkedAlignedRowBytes(width, format.blockSize(), 4)
 	if err != nil {
 		return nil, err
 	}
@@ -688,10 +696,49 @@ func ktxUncompressedToTight(buf []byte, width, height, bytesPerPixel int) ([]byt
 
 	tight := make([]byte, tightSize)
 
+	// GL_RGBA REV puts red in the low bits. The internal layout puts blue there.
+	var rbBits uint
+
+	if glFormat == KTXGLRGBA {
+		switch format {
+		case FormatRGBA5551:
+			rbBits = 5
+
+		case FormatRGBA4444:
+			rbBits = 4
+		}
+	}
+
+	mask := (uint16(1) << rbBits) - 1
+	shift := 2 * rbBits
+	wordMask := uint64(mask) * 0x0001000100010001
+
 	for y := height - 1; y >= 0; y-- {
-		src := buf[(height-1-y)*rowStride:]
-		dst := tight[y*tightRowBytes:]
-		copy(dst[:tightRowBytes], src[:tightRowBytes])
+		src := buf[(height-1-y)*rowStride:][:tightRowBytes]
+		dst := tight[y*tightRowBytes:][:tightRowBytes]
+
+		if rbBits == 0 {
+			copy(dst, src)
+
+			continue
+		}
+
+		// Toggle the bits that differ between red and blue in four 16-bit pixels at a time.
+		for len(src) >= 8 {
+			pixels := binary.LittleEndian.Uint64(src)
+			diff := (pixels ^ (pixels >> shift)) & wordMask
+			binary.LittleEndian.PutUint64(dst, pixels^diff^(diff<<shift))
+
+			src, dst = src[8:], dst[8:]
+		}
+
+		for len(src) != 0 {
+			pixel := binary.LittleEndian.Uint16(src)
+			diff := (pixel ^ (pixel >> shift)) & mask
+			binary.LittleEndian.PutUint16(dst, pixel^diff^(diff<<shift))
+
+			src, dst = src[2:], dst[2:]
+		}
 	}
 
 	return tight, nil
