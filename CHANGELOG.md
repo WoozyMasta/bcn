@@ -62,6 +62,9 @@ and this project adheres to [Semantic Versioning][].
 * Validate KTX cubemap geometry, mip counts,
   and exact mip lengths before writing.
   Uncompressed mipmaps must contain only tightly packed pixels.
+* Reject KTX RGB BC1 with `ErrUnsupportedFormat`
+  to avoid decoding opaque texels as transparent.
+  KTX RGBA BC1 remains supported.
 * Write KTX RGBA5551 and RGBA4444 as `GL_BGRA` with REV packed types
   and interpret `GL_RGBA` REV input according to its declared channel order.
   For files known to come from older BCN writers,

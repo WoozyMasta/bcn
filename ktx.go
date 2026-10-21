@@ -620,7 +620,8 @@ func ktxFormatFromHeader(header *KTXHeader) (Format, error) {
 	}
 
 	switch header.GlInternalFormat {
-	case KTXGLCompressedRGBS3TCBC1, KTXGLCompressedRGBAS3TCBC1:
+	case KTXGLCompressedRGBAS3TCBC1:
+		// Only the RGBA variant matches FormatBC1's transparent palette entry.
 		return FormatBC1, nil
 
 	case KTXGLCompressedRGBAS3TCBC2:

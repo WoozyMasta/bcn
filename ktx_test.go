@@ -42,6 +42,46 @@ func TestKTXRoundTrip(t *testing.T) {
 	}
 }
 
+// TestKTXBC1AlphaMode checks that RGB BC1 cannot be mistaken for RGBA BC1.
+func TestKTXBC1AlphaMode(t *testing.T) {
+	// Equal endpoints and index 3 for all texels.
+	block := []byte{0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff}
+	tex := KTX{
+		Format: FormatBC1,
+		Width:  4,
+		Height: 4,
+		Faces:  []Face{{Mipmaps: [][]byte{block}}},
+	}
+
+	var buf bytes.Buffer
+
+	if err := tex.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+
+	data := buf.Bytes()
+
+	_, img, err := DecodeKTX(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := img.NRGBAAt(0, 0); got != (color.NRGBA{}) {
+		t.Fatalf("RGBA BC1 pixel = %v, want transparent black", got)
+	}
+
+	binary.LittleEndian.PutUint32(data[28:], KTXGLCompressedRGBS3TCBC1) // glInternalFormat
+	binary.LittleEndian.PutUint32(data[32:], KTXGLRGB)                  // glBaseInternalFormat
+
+	src := bytes.NewReader(data)
+	_, _, err = DecodeKTX(src)
+	requireAPIError(t, err, ErrUnsupportedFormat)
+
+	if got := src.Len(); got != len(data)-ktxHeaderSize {
+		t.Fatalf("RGB BC1 payload was read, %d bytes remaining", got)
+	}
+}
+
 // TestKTXCubemapMipmaps checks KTX cubemap faces and mip levels round-trip.
 func TestKTXCubemapMipmaps(t *testing.T) {
 	images := []image.Image{
