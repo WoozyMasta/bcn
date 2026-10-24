@@ -39,6 +39,7 @@ func EncodeImageWithOptions(img image.Image, format Format, opts *EncodeOptions)
 
 // EncodeImageInto encodes img into dst, a caller-owned buffer reused across calls,
 // and returns the encoded slice plus the image dimensions.
+// dst must use separate storage from img's pixels.
 // dst is reallocated only when its capacity is too small;
 // pass the returned slice back on the next call to reuse it.
 // The output is identical to EncodeImageWithOptions.
@@ -162,7 +163,7 @@ func SolidImage(width, height int, c color.NRGBA) *image.NRGBA {
 }
 
 // imageToTightRGBA returns image pixels as a tight width*height*4 buffer.
-// An already-tight, origin-anchored NRGBA image is read in place.
+// For tightly packed NRGBA, Pix already starts at Rect.Min.
 func imageToTightRGBA(img image.Image) (rgba []byte, width, height int, err error) {
 	bounds, width, height, byteSize, rowBytes, err := checkedImageLayout(img)
 	if err != nil {
@@ -175,7 +176,7 @@ func imageToTightRGBA(img image.Image) (rgba []byte, width, height int, err erro
 			return nil, 0, 0, err
 		}
 
-		if source.Rect.Min.X == 0 && source.Rect.Min.Y == 0 && source.Stride == rowBytes {
+		if source.Stride == rowBytes {
 			return source.Pix[:byteSize:byteSize], width, height, nil
 		}
 

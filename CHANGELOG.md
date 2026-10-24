@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning][].
 * Fix BC2 and BC3 color indices when PCA returns equal or reversed endpoints.
 * Convert premultiplied images to straight alpha
   before encoding or generating mipmaps.
+* Encode tightly packed NRGBA images
+  with a nonzero origin without copying their pixel buffer.
 * Reject invalid KTX face counts, cubemap dimensions,
   mip counts, and nonzero depth before reading metadata
   or allocating the face and mip lists.
