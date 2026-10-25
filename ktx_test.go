@@ -171,7 +171,9 @@ func TestKTXBC4SBC5SRoundTrip(t *testing.T) {
 
 // TestKTXUncompressedRoundTrip checks packed and byte-aligned KTX pixel formats.
 func TestKTXUncompressedRoundTrip(t *testing.T) {
-	img := SolidImage(4, 4, color.NRGBA{R: 255, G: 128, B: 64, A: 255})
+	const width, height = 257, 3
+
+	img := intoGradient(width, height)
 	for _, format := range []Format{FormatRGBA8, FormatBGRA8, FormatRGB10A2, FormatRGB565, FormatRGBA5551, FormatRGBA4444} {
 		ktx, err := EncodeKTXWithOptions([]image.Image{img}, format, nil)
 		if err != nil {
@@ -188,8 +190,12 @@ func TestKTXUncompressedRoundTrip(t *testing.T) {
 			t.Fatalf("read ktx %s: %v", format, err)
 		}
 
-		if read.Format != format || read.Width != 4 || read.Height != 4 {
+		if read.Format != format || read.Width != width || read.Height != height {
 			t.Fatalf("ktx %s header mismatch: got format %v %dx%d", format, read.Format, read.Width, read.Height)
+		}
+
+		if !bytes.Equal(read.Faces[0].Mipmaps[0], ktx.Faces[0].Mipmaps[0]) {
+			t.Fatalf("ktx %s pixel bytes changed after round-trip", format)
 		}
 
 		_, decoded, err := DecodeKTX(bytes.NewReader(buf.Bytes()))
@@ -197,7 +203,7 @@ func TestKTXUncompressedRoundTrip(t *testing.T) {
 			t.Fatalf("decode ktx %s: %v", format, err)
 		}
 
-		if decoded == nil || decoded.Bounds().Dx() != 4 || decoded.Bounds().Dy() != 4 {
+		if decoded == nil || decoded.Bounds().Dx() != width || decoded.Bounds().Dy() != height {
 			t.Fatalf("ktx %s decode size mismatch", format)
 		}
 	}

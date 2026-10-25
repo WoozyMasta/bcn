@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning][].
 * Validate KTX cubemap geometry, mip counts,
   and exact mip lengths before writing.
   Uncompressed mipmaps must contain only tightly packed pixels.
+* Reuse the read buffer for single-row and wide uncompressed KTX mipmaps.
 * Reject KTX RGB BC1 with `ErrUnsupportedFormat`
   to avoid decoding opaque texels as transparent.
   KTX RGBA BC1 remains supported.

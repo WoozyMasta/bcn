@@ -674,7 +674,7 @@ func ktxUncompressedMipSize(width, height, bytesPerPixel int) (uint32, error) {
 	return uint32FromInt(size)
 }
 
-// ktxUncompressedToTight converts row-padded KTX pixels to the internal top-down layout.
+// ktxUncompressedToTight converts a reader-owned mip to tight top-down rows.
 func ktxUncompressedToTight(buf []byte, width, height int, format Format, glFormat uint32) ([]byte, error) {
 	tightRowBytes, rowStride, err := checkedAlignedRowBytes(width, format.blockSize(), 4)
 	if err != nil {
@@ -695,7 +695,24 @@ func ktxUncompressedToTight(buf []byte, width, height int, format Format, glForm
 		return nil, err
 	}
 
-	tight := make([]byte, tightSize)
+	// Copy short rows once. Swapping them costs more and retains their padding.
+	const minSwapRowBytes = 512
+
+	reuseMip := height == 1 || tightRowBytes >= minSwapRowBytes
+	srcOffset, srcStep := inputSize-rowStride, -rowStride
+
+	var tight []byte
+
+	if reuseMip {
+		tight = buf[:tightSize:tightSize]
+		srcOffset, srcStep = 0, rowStride
+
+		if height > 1 {
+			ktxReverseRows(buf[:inputSize], tightRowBytes, rowStride)
+		}
+	} else {
+		tight = make([]byte, tightSize)
+	}
 
 	// GL_RGBA REV puts red in the low bits. The internal layout puts blue there.
 	var rbBits uint
@@ -710,12 +727,17 @@ func ktxUncompressedToTight(buf []byte, width, height int, format Format, glForm
 		}
 	}
 
+	if reuseMip && rbBits == 0 && (rowStride == tightRowBytes || height == 1) {
+		return tight, nil
+	}
+
 	mask := (uint16(1) << rbBits) - 1
 	shift := 2 * rbBits
 	wordMask := uint64(mask) * 0x0001000100010001
 
-	for y := height - 1; y >= 0; y-- {
-		src := buf[(height-1-y)*rowStride:][:tightRowBytes]
+	// In-place compaction runs forward, with each destination at or before its source.
+	for y := 0; y < height; y, srcOffset = y+1, srcOffset+srcStep {
+		src := buf[srcOffset:][:tightRowBytes]
 		dst := tight[y*tightRowBytes:][:tightRowBytes]
 
 		if rbBits == 0 {
@@ -743,6 +765,24 @@ func ktxUncompressedToTight(buf []byte, width, height int, format Format, glForm
 	}
 
 	return tight, nil
+}
+
+// ktxReverseRows swaps pixel rows in chunks so the scratch space fits on the stack.
+func ktxReverseRows(buf []byte, rowBytes, stride int) {
+	var scratch [4096]byte
+
+	for top, bottom := 0, len(buf)-stride; top < bottom; top, bottom = top+stride, bottom-stride {
+		first := buf[top:][:rowBytes]
+		last := buf[bottom:][:rowBytes]
+
+		for len(first) > 0 {
+			n := copy(scratch[:], first)
+			copy(first[:n], last[:n])
+			copy(last[:n], scratch[:n])
+
+			first, last = first[n:], last[n:]
+		}
+	}
 }
 
 // ktxWriteUncompressedMip writes tight pixels as bottom-up, row-padded KTX data.
