@@ -226,9 +226,30 @@ func TestBC2FinalIndicesUseRGBWeights(t *testing.T) {
 	}
 }
 
+// TestBC1PCAOrthogonalSeed checks BC1 quality for distinct colors with the same RGB sum.
+func TestBC1PCAOrthogonalSeed(t *testing.T) {
+	source := bytes.Repeat([]byte{85, 85, 85, 255, 255, 0, 0, 255}, 8)
+	opts := &EncodeOptions{QualityLevel: QualityLevelBalanced}
+
+	encoded, err := EncodeBC1WithOptions(source, 4, 4, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	decoded, err := DecodeBC1(encoded, 4, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := decodedRGBError(source, decoded, defaultWeightsFP); got > 65536 {
+		t.Fatalf("weighted SSE = %d, want at most 65536", got)
+	}
+}
+
 // TestBC1OpaqueEqualEndpoints checks that an opaque block cannot select transparency.
 func TestBC1OpaqueEqualEndpoints(t *testing.T) {
-	source := bytes.Repeat([]byte{255, 0, 0, 255, 0, 255, 0, 255}, 8)
+	// The extrema quantize to the same RGB565 color, with a black texel between them.
+	source := append(bytes.Repeat([]byte{8, 0, 15, 255, 15, 3, 8, 255}, 7), 8, 0, 15, 255, 0, 0, 0, 255)
 	block := extractBlock(source, 4, 4, 0, 0)
 
 	usePCA := true
@@ -313,7 +334,7 @@ func TestBC23PCAEndpointPalette(t *testing.T) {
 		})
 
 		t.Run(format.String()+"/equal", func(t *testing.T) {
-			source := bytes.Repeat([]byte{255, 0, 0, 255, 0, 255, 0, 255}, 8)
+			source := append(bytes.Repeat([]byte{8, 0, 15, 255, 15, 3, 8, 255}, 7), 8, 0, 15, 255, 0, 0, 0, 255)
 			block := extractBlock(source, 4, 4, 0, 0)
 
 			encoded, err := encodeBlocksWithOptions(source, 4, 4, format, opts)

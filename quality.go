@@ -87,7 +87,7 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 
 	// Power iteration to approximate the principal axis of the covariance matrix.
 	axis := [3]float64{1, 1, 1}
-	for range 8 {
+	for iteration := range 8 {
 		x := dot3(cov[0], axis)
 		y := dot3(cov[1], axis)
 		z := dot3(cov[2], axis)
@@ -95,7 +95,27 @@ func pcaMinMax(block [16]rgba8) (rgba8, rgba8) {
 		axisLen := math.Sqrt(dot3(v, v))
 
 		if axisLen < 1e-5 {
-			break
+			if iteration != 0 {
+				break
+			}
+
+			// The initial axis can be orthogonal to the color variation.
+			channel := 0
+			if cov[1][1] > cov[channel][channel] {
+				channel = 1
+			}
+
+			if cov[2][2] > cov[channel][channel] {
+				channel = 2
+			}
+
+			if cov[channel][channel] == 0 {
+				break
+			}
+
+			axis = cov[channel]
+
+			continue
 		}
 
 		nx := x / axisLen

@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning][].
   before byte-image allocation or worker dispatch.
 * Prevent BC1/2/3 encoding panics from oversized `ColorStep` overrides.
 * Preserve opacity when BC1 encoding selects equal RGB565 endpoints.
+* Recover PCA color endpoints in BC1/2/3
+  when the initial axis misses all color variation.
 * Correct Float32-to-Float16 rounding
   when subnormal values round up to the smallest normal.
 * Normalize BC6H encoder inputs: NaNs and unsigned negatives become zero,
