@@ -78,7 +78,7 @@ type EncodeOptions struct {
 	GenerateMipmaps bool
 	// UseSRGB enables sRGB-aware downscale for mip generation.
 	UseSRGB bool
-	// AlphaThreshold controls BC1 1-bit alpha cutout (0..255). Default 128.
+	// AlphaThreshold controls BC1 1-bit alpha cutout (1..255). Zero uses the default of 128.
 	AlphaThreshold uint8
 }
 

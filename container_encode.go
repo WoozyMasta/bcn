@@ -13,7 +13,9 @@ func encodeFacesWithOptions(images []image.Image, format Format, opts *EncodeOpt
 		return nil, 0, 0, ErrExpectedOneOrSixImages
 	}
 
-	options := normalizeEncodeOptions(opts)
+	if err := validateByteFormat(format); err != nil {
+		return nil, 0, 0, err
+	}
 
 	_, width, height, _, _, err := checkedImageLayout(images[0])
 	if err != nil {
@@ -31,6 +33,11 @@ func encodeFacesWithOptions(images []image.Image, format Format, opts *EncodeOpt
 		}
 	}
 
+	if len(images) == 6 && width != height {
+		return nil, 0, 0, ErrInvalidDimensions
+	}
+
+	options := normalizeEncodeOptions(opts)
 	faces := make([]Face, len(images))
 
 	for i, img := range images {

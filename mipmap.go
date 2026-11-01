@@ -166,7 +166,8 @@ func toNRGBA(img image.Image) *image.NRGBA {
 // downscaleNRGBAInto downsamples src by 2x into dst using a box filter,
 // reusing dst's Pix buffer when its capacity is large enough
 // (otherwise a new image is allocated).
-// For non-power-of-two edges the last row/column is replicated.
+// Floor halving drops unmatched trailing rows and columns.
+// A source dimension of one is sampled twice.
 // dst must not alias src; a nil dst always allocates.
 func downscaleNRGBAInto(dst, src *image.NRGBA, dstW, dstH int, useSRGB bool) *image.NRGBA {
 	need := dstW * dstH * 4

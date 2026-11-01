@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning][].
   including signed variants.
 * Skip BC4S/BC5S endpoint refinement when the initial pair has zero error.
 * Encode uniform BC4 and BC5 blocks directly, including signed variants.
+* Skip BC4/BC5 alpha error scoring when endpoint search is disabled.
 * Use the same RGB weights for BC2 color endpoint fitting and index selection.
 * Fix BC2 and BC3 color indices when PCA returns equal or reversed endpoints.
 * Convert premultiplied images to straight alpha
@@ -66,6 +67,8 @@ and this project adheres to [Semantic Versioning][].
   including the header and metadata.
 * Validate DDS face and mip layouts before writing,
   and record the compressed top-level size in the DDS header.
+* Reject non-square DDS/KTX cubemaps and invalid byte-image formats
+  before generating mipmaps.
 * Validate KTX cubemap geometry, mip counts,
   and exact mip lengths before writing.
   Uncompressed mipmaps must contain only tightly packed pixels.

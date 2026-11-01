@@ -12,6 +12,19 @@ import (
 	"testing"
 )
 
+// TestContainerEncodersValidateBeforeMipmaps checks input rejection before pixel work.
+func TestContainerEncodersValidateBeforeMipmaps(t *testing.T) {
+	opts := &EncodeOptions{GenerateMipmaps: true}
+	face := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	faces := []image.Image{face, face, face, face, face, face}
+
+	_, err := EncodeDDSWithOptions(faces, FormatBC1, opts)
+	requireAPIError(t, err, ErrInvalidDimensions)
+
+	_, err = EncodeKTXWithOptions([]image.Image{nil}, FormatUnknown, opts)
+	requireAPIError(t, err, ErrUnsupportedFormat)
+}
+
 // TestImageAPIsValidateFormatsBeforeDispatch checks invalid formats across sizes and worker modes.
 func TestImageAPIsValidateFormatsBeforeDispatch(t *testing.T) {
 	formats := []struct {

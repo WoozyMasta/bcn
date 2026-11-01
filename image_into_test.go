@@ -181,7 +181,7 @@ func TestDecodeImageIntoMatchesAndReuses(t *testing.T) {
 
 // TestGenerateMipmapsIntoMatches checks that caller-buffer mipmaps match generated levels.
 func TestGenerateMipmapsIntoMatches(t *testing.T) {
-	// Non-power-of-two so the chain exercises edge replication.
+	// The chain reaches odd dimensions and drops the unmatched edges.
 	img := intoGradient(40, 24)
 	want := GenerateMipmapsN(img, 0, false)
 	got := GenerateMipmapsInto(nil, img, 0, false)

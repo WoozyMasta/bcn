@@ -161,9 +161,13 @@ func encodeAlphaBlock(alpha [16]uint8, alphaTries, lsqIters int) [8]byte {
 	}
 
 	bestA0, bestA1 := a0, a1
-	bestErr := alphaBlockError(alpha, bestA0, bestA1, maxAlphaErr)
+	bestErr := 0
 
-	if alphaTries > 0 && bestErr != 0 {
+	if alphaTries > 0 {
+		bestErr = alphaBlockError(alpha, bestA0, bestA1, maxAlphaErr)
+	}
+
+	if bestErr != 0 {
 		step := 1
 		// The three offsets per endpoint repeat the same pairs every nine tries.
 		tries := min(alphaTries, 9)
@@ -375,7 +379,11 @@ func encodeSignedAlphaBlock(samples *[16]int, alphaTries int) [8]byte {
 	}
 
 	bestA0, bestA1 := a0, a1
-	bestErr := signedAlphaBlockError(samples, a0, a1, maxAlphaErr)
+	bestErr := 0
+
+	if alphaTries > 0 {
+		bestErr = signedAlphaBlockError(samples, a0, a1, maxAlphaErr)
+	}
 
 	tries := min(alphaTries, 9)
 	if bestErr == 0 {
