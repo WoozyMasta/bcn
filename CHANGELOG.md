@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning][].
 * Avoid scoring repeated alpha candidates in BC4 and BC5 encoding,
   including signed variants.
 * Skip BC4S/BC5S endpoint refinement when the initial pair has zero error.
+* Encode uniform BC4 and BC5 blocks directly, including signed variants.
 * Use the same RGB weights for BC2 color endpoint fitting and index selection.
 * Fix BC2 and BC3 color indices when PCA returns equal or reversed endpoints.
 * Convert premultiplied images to straight alpha

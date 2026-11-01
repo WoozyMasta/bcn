@@ -154,10 +154,10 @@ func encodeAlphaBlock(alpha [16]uint8, alphaTries, lsqIters int) [8]byte {
 	a0, a1 := maxA, minA
 	if a0 == a1 {
 		if a0 > 0 {
-			a1 = a0 - 1
-		} else {
-			a1 = 1
+			return [8]byte{a0, a0 - 1}
 		}
+
+		return [8]byte{0, 1}
 	}
 
 	bestA0, bestA1 := a0, a1
@@ -367,10 +367,11 @@ func encodeSignedAlphaBlock(samples *[16]int, alphaTries int) [8]byte {
 	a0, a1 := maxV, minV
 	if a0 == a1 {
 		if a0 > -127 {
-			a1 = a0 - 1
-		} else {
-			a0 = a1 + 1
+			return [8]byte{byte(int8(a0)), byte(int8(a0 - 1))} // #nosec G115 // Both endpoints are in the SNORM range.
 		}
+
+		// At -127 the existing endpoint order selects index 1 for every sample.
+		return [8]byte{130, 129, 0x49, 0x92, 0x24, 0x49, 0x92, 0x24}
 	}
 
 	bestA0, bestA1 := a0, a1
