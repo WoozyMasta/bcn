@@ -9,6 +9,11 @@ import (
 	"io"
 )
 
+// ddsCheckedWriter detects short writes while encoding DDS headers.
+type ddsCheckedWriter struct {
+	dst io.Writer // Destination for the encoded bytes.
+}
+
 // ReadDDSHeader reads DDS magic + header.
 func ReadDDSHeader(r io.Reader) (*DDSHeader, error) {
 	var h DDSHeader
@@ -41,7 +46,13 @@ func ReadDDSHeaderDX10(r io.Reader, h *DDSHeader) (*DDSHeaderDX10, error) {
 
 // WriteDDSMagic writes DDS magic.
 func WriteDDSMagic(w io.Writer) error {
-	return binary.Write(w, binary.LittleEndian, uint32(DDSMagic))
+	var magic [4]byte
+
+	binary.LittleEndian.PutUint32(magic[:], DDSMagic)
+
+	_, err := (ddsCheckedWriter{dst: w}).Write(magic[:])
+
+	return err
 }
 
 // WriteDDSHeader writes DDS header (without magic).
@@ -50,7 +61,17 @@ func WriteDDSHeader(w io.Writer, h *DDSHeader) error {
 		return ErrNilDDSHeader
 	}
 
-	return binary.Write(w, binary.LittleEndian, h)
+	return binary.Write(ddsCheckedWriter{dst: w}, binary.LittleEndian, h)
+}
+
+// Write propagates writer errors and reports a short write with a nil error.
+func (w ddsCheckedWriter) Write(p []byte) (int, error) {
+	n, err := w.dst.Write(p)
+	if err == nil && n < len(p) {
+		return n, io.ErrShortWrite
+	}
+
+	return n, err
 }
 
 // readDDSHeader reads and validates the common header into caller-owned storage.

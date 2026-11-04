@@ -67,6 +67,7 @@ and this project adheres to [Semantic Versioning][].
   including the header and metadata.
 * Validate DDS face and mip layouts before writing,
   and record the compressed top-level size in the DDS header.
+* Report short writes from the DDS magic and base header writers.
 * Reject non-square DDS/KTX cubemaps and invalid byte-image formats
   before generating mipmaps.
 * Validate KTX cubemap geometry, mip counts,
