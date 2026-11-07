@@ -18,12 +18,10 @@ and this project adheres to [Semantic Versioning][].
 
 ### Changed
 
-* Replace x/sys CPU detection with CPUID/XGETBV
-  and remove the root module's runtime dependency
-  while retaining Go 1.22 support.
-* Fix integer-width issues that prevented tests from passing on 32-bit systems.
-* Reject BC6H and unknown formats
-  before byte-image allocation or worker dispatch.
+* Support Go 1.22 and remove the runtime dependency on `golang.org/x/sys`.
+* Fix builds and preserve BC6H encoding results on 32-bit systems.
+* Reject unknown formats and BC6H in the byte-image API
+  before allocating pixel buffers.
 * Prevent BC1/2/3 encoding panics from oversized `ColorStep` overrides.
 * Preserve opacity when BC1 encoding selects equal RGB565 endpoints.
 * Recover PCA color endpoints in BC1/2/3
@@ -47,11 +45,8 @@ and this project adheres to [Semantic Versioning][].
 * Use `ErrUnsupportedFormat` for unsupported pixel formats
   across codecs and containers. The former format errors are removed.
 * Make the internal destination buffer error `ErrBufferTooSmall` private.
-* Avoid scoring repeated alpha candidates in BC4 and BC5 encoding,
-  including signed variants.
-* Skip BC4S/BC5S endpoint refinement when the initial pair has zero error.
-* Encode uniform BC4 and BC5 blocks directly, including signed variants.
-* Skip BC4/BC5 alpha error scoring when endpoint search is disabled.
+* Speed up BC4 and BC5 encoding, including signed variants,
+  especially for uniform blocks and Fast quality.
 * Use the same RGB weights for BC2 color endpoint fitting and index selection.
 * Fix BC2 and BC3 color indices when PCA returns equal or reversed endpoints.
 * Convert premultiplied images to straight alpha
