@@ -19,13 +19,14 @@ func BenchmarkDecodeBlockBC1(b *testing.B) {
 	encoded := encodeBlockBC1WithOptions(src, opts)
 	data := encoded[:]
 
-	b.SetBytes(8)
 	b.ReportAllocs()
 	b.ResetTimer()
 
 	for i := 0; i < b.N; i++ {
 		benchSinkBlock = decodeBlockBC1(data)
 	}
+
+	reportMPixPerSecond(b, 16)
 }
 
 // BenchmarkDecodeBlockBC3 benchmarks decoding one BC3 block.
@@ -35,13 +36,14 @@ func BenchmarkDecodeBlockBC3(b *testing.B) {
 	encoded := encodeBlockBC3WithOptions(src, opts)
 	data := encoded[:]
 
-	b.SetBytes(16)
 	b.ReportAllocs()
 	b.ResetTimer()
 
 	for i := 0; i < b.N; i++ {
 		benchSinkBlock = decodeBlockBC3(data)
 	}
+
+	reportMPixPerSecond(b, 16)
 }
 
 // BenchmarkDecodeImageBC1 benchmarks BC1 image decoding at several dimensions.
@@ -58,7 +60,6 @@ func BenchmarkDecodeImageBC1(b *testing.B) {
 		}
 
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
 
@@ -70,6 +71,8 @@ func BenchmarkDecodeImageBC1(b *testing.B) {
 
 				benchSinkBytes = out
 			}
+
+			reportMPixPerSecond(b, size*size)
 		})
 	}
 }
@@ -88,7 +91,6 @@ func BenchmarkDecodeImageBC3(b *testing.B) {
 		}
 
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
 
@@ -100,6 +102,8 @@ func BenchmarkDecodeImageBC3(b *testing.B) {
 
 				benchSinkBytes = out
 			}
+
+			reportMPixPerSecond(b, size*size)
 		})
 	}
 }

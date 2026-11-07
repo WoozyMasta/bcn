@@ -457,6 +457,8 @@ func BenchmarkFindMinMax(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			benchSinkMin, benchSinkMax = findMinMax(block)
 		}
+
+		reportMPixPerSecond(b, 16)
 	})
 	b.Run("generic", func(b *testing.B) {
 		b.ReportAllocs()
@@ -464,6 +466,8 @@ func BenchmarkFindMinMax(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			benchSinkMin, benchSinkMax = findMinMaxGeneric(block)
 		}
+
+		reportMPixPerSecond(b, 16)
 	})
 }
 

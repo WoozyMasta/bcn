@@ -27,13 +27,14 @@ func BenchmarkEncodeBlockBC1(b *testing.B) {
 		b.Run(qualityName(level), func(b *testing.B) {
 			opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: level, AlphaThreshold: 128})
 
-			b.SetBytes(16 * 4)
 			b.ReportAllocs()
 			b.ResetTimer()
 
 			for i := 0; i < b.N; i++ {
 				benchSink8 = encodeBlockBC1WithOptions(block, opts)
 			}
+
+			reportMPixPerSecond(b, 16)
 		})
 	}
 }
@@ -46,13 +47,14 @@ func BenchmarkEncodeBlockBC3(b *testing.B) {
 		b.Run(qualityName(level), func(b *testing.B) {
 			opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: level, AlphaThreshold: 128})
 
-			b.SetBytes(16 * 4)
 			b.ReportAllocs()
 			b.ResetTimer()
 
 			for i := 0; i < b.N; i++ {
 				benchSink16 = encodeBlockBC3WithOptions(block, opts)
 			}
+
+			reportMPixPerSecond(b, 16)
 		})
 	}
 }
@@ -66,7 +68,6 @@ func BenchmarkEncodeImageBC1(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
-					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
 
@@ -74,6 +75,8 @@ func BenchmarkEncodeImageBC1(b *testing.B) {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC1, opts)
 						benchSinkBytes = out
 					}
+
+					reportMPixPerSecond(b, size*size)
 				})
 			}
 		})
@@ -89,7 +92,6 @@ func BenchmarkEncodeImageBC3(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
-					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
 
@@ -97,9 +99,20 @@ func BenchmarkEncodeImageBC3(b *testing.B) {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC3, opts)
 						benchSinkBytes = out
 					}
+
+					reportMPixPerSecond(b, size*size)
 				})
 			}
 		})
+	}
+}
+
+// reportMPixPerSecond reports pixel throughput outside the timed benchmark loop.
+func reportMPixPerSecond(b *testing.B, pixelsPerOp int) {
+	b.StopTimer()
+
+	if seconds := b.Elapsed().Seconds(); seconds > 0 {
+		b.ReportMetric(float64(pixelsPerOp)*float64(b.N)/(seconds*1e6), "MPix/s")
 	}
 }
 

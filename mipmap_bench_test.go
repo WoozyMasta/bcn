@@ -23,6 +23,8 @@ func BenchmarkGenerateMipmapsFull1024NRGBA(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		benchSinkMips = GenerateMipmaps(img, false)
 	}
+
+	reportMPixPerSecond(b, img.Rect.Dx()*img.Rect.Dy())
 }
 
 // BenchmarkGenerateMipmapsLimited1024NRGBA benchmarks a limited 1024x1024 mip chain.
@@ -37,6 +39,8 @@ func BenchmarkGenerateMipmapsLimited1024NRGBA(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				benchSinkMips = GenerateMipmapsN(img, maxMipmaps, false)
 			}
+
+			reportMPixPerSecond(b, img.Rect.Dx()*img.Rect.Dy())
 		})
 	}
 }
@@ -51,6 +55,8 @@ func BenchmarkGenerateMipmapsOddNRGBA(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		benchSinkMips = GenerateMipmaps(img, false)
 	}
+
+	reportMPixPerSecond(b, img.Rect.Dx()*img.Rect.Dy())
 }
 
 // benchmarkMipNRGBA builds a deterministic NRGBA image for mip benchmarks.

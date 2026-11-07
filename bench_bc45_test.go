@@ -18,7 +18,6 @@ func BenchmarkEncodeImageBC2(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
-					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
 
@@ -26,6 +25,8 @@ func BenchmarkEncodeImageBC2(b *testing.B) {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC2, opts)
 						benchSinkBytes = out
 					}
+
+					reportMPixPerSecond(b, size*size)
 				})
 			}
 		})
@@ -41,7 +42,6 @@ func BenchmarkEncodeImageBC4(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
-					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
 
@@ -49,6 +49,8 @@ func BenchmarkEncodeImageBC4(b *testing.B) {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC4, opts)
 						benchSinkBytes = out
 					}
+
+					reportMPixPerSecond(b, size*size)
 				})
 			}
 		})
@@ -64,7 +66,6 @@ func BenchmarkEncodeImageBC5(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
-					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
 
@@ -72,6 +73,8 @@ func BenchmarkEncodeImageBC5(b *testing.B) {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC5, opts)
 						benchSinkBytes = out
 					}
+
+					reportMPixPerSecond(b, size*size)
 				})
 			}
 		})
@@ -87,7 +90,6 @@ func BenchmarkEncodeImageBC4S(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
-					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
 
@@ -95,6 +97,8 @@ func BenchmarkEncodeImageBC4S(b *testing.B) {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC4S, opts)
 						benchSinkBytes = out
 					}
+
+					reportMPixPerSecond(b, size*size)
 				})
 			}
 		})
@@ -110,7 +114,6 @@ func BenchmarkEncodeImageBC5S(b *testing.B) {
 			for _, level := range benchmarkQualityLevels() {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
-					b.SetBytes(int64(len(rgba)))
 					b.ReportAllocs()
 					b.ResetTimer()
 
@@ -118,6 +121,8 @@ func BenchmarkEncodeImageBC5S(b *testing.B) {
 						out, _ := encodeBlocksWithOptions(rgba, size, size, FormatBC5S, opts)
 						benchSinkBytes = out
 					}
+
+					reportMPixPerSecond(b, size*size)
 				})
 			}
 		})
@@ -138,7 +143,6 @@ func BenchmarkDecodeImageBC2(b *testing.B) {
 		}
 
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
 
@@ -150,6 +154,8 @@ func BenchmarkDecodeImageBC2(b *testing.B) {
 
 				benchSinkBytes = out
 			}
+
+			reportMPixPerSecond(b, size*size)
 		})
 	}
 }
@@ -168,7 +174,6 @@ func BenchmarkDecodeImageBC4(b *testing.B) {
 		}
 
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
 
@@ -180,6 +185,8 @@ func BenchmarkDecodeImageBC4(b *testing.B) {
 
 				benchSinkBytes = out
 			}
+
+			reportMPixPerSecond(b, size*size)
 		})
 	}
 }
@@ -198,7 +205,6 @@ func BenchmarkDecodeImageBC5(b *testing.B) {
 		}
 
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
 
@@ -210,6 +216,8 @@ func BenchmarkDecodeImageBC5(b *testing.B) {
 
 				benchSinkBytes = out
 			}
+
+			reportMPixPerSecond(b, size*size)
 		})
 	}
 }
@@ -228,7 +236,6 @@ func BenchmarkDecodeImageBC4S(b *testing.B) {
 		}
 
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
 
@@ -240,6 +247,8 @@ func BenchmarkDecodeImageBC4S(b *testing.B) {
 
 				benchSinkBytes = out
 			}
+
+			reportMPixPerSecond(b, size*size)
 		})
 	}
 }
@@ -258,7 +267,6 @@ func BenchmarkDecodeImageBC5S(b *testing.B) {
 		}
 
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
 
@@ -270,6 +278,8 @@ func BenchmarkDecodeImageBC5S(b *testing.B) {
 
 				benchSinkBytes = out
 			}
+
+			reportMPixPerSecond(b, size*size)
 		})
 	}
 }

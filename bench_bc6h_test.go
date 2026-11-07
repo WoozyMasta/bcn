@@ -15,13 +15,14 @@ func BenchmarkEncodeBlockBC6H(b *testing.B) {
 
 	for _, level := range benchmarkQualityLevels() {
 		b.Run(qualityName(level), func(b *testing.B) {
-			b.SetBytes(48 * 2) // 16 texels * 3 channels * 2 bytes per half-float
 			b.ReportAllocs()
 			b.ResetTimer()
 
 			for range b.N {
 				benchSink16 = encodeBlockBC6H(block, false, level)
 			}
+
+			reportMPixPerSecond(b, 16)
 		})
 	}
 }
@@ -44,7 +45,6 @@ func BenchmarkEncodeImageBC6H(b *testing.B) {
 					for _, level := range benchmarkQualityLevels() {
 						opts := &EncodeOptions{QualityLevel: level}
 						b.Run(qualityName(level), func(b *testing.B) {
-							b.SetBytes(int64(len(src)) * 2)
 							b.ReportAllocs()
 							b.ResetTimer()
 
@@ -52,6 +52,8 @@ func BenchmarkEncodeImageBC6H(b *testing.B) {
 								out, _ := EncodeBC6HWithOptions(src, size, size, sc.signed, opts)
 								benchSinkBytes = out
 							}
+
+							reportMPixPerSecond(b, size*size)
 						})
 					}
 				})
@@ -65,7 +67,6 @@ func BenchmarkDecodeBlockBC6H(b *testing.B) {
 	block := benchmarkHDRBlock()
 	encoded := encodeBlockBC6H(block, false, QualityLevelFast)
 
-	b.SetBytes(16) // one compressed block is 16 bytes
 	b.ReportAllocs()
 	b.ResetTimer()
 
@@ -73,6 +74,8 @@ func BenchmarkDecodeBlockBC6H(b *testing.B) {
 		out := decodeBlockBC6H(encoded[:], false)
 		_ = out
 	}
+
+	reportMPixPerSecond(b, 16)
 }
 
 // BenchmarkDecodeImageBC6H measures full-image BC6H decoding across standard image sizes.
@@ -87,7 +90,6 @@ func BenchmarkDecodeImageBC6H(b *testing.B) {
 		}
 
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			b.ResetTimer()
 
@@ -99,6 +101,8 @@ func BenchmarkDecodeImageBC6H(b *testing.B) {
 
 				benchSinkBytes = make([]byte, len(out)*2)
 			}
+
+			reportMPixPerSecond(b, size*size)
 		})
 	}
 }
