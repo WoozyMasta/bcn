@@ -355,8 +355,6 @@ TEXT ·DecodeBC2RowAVX2(SB), NOSPLIT, $0-32
 	VMOVDQU  decodeIdxShiftsHi<>+0(SB), Y1
 	VPCMPEQD Y2, Y2, Y2
 	VPSRLD   $0x1e, Y2, Y2
-	VPCMPEQD Y3, Y3, Y3
-	VPSRLD   $0x08, Y3, Y3
 
 loop:
 	MOVQ         $0x0f0f0f0f0f0f0f0f, SI
@@ -364,8 +362,8 @@ loop:
 	PDEPQ        SI, DI, DI
 	MOVL         4(CX), R8
 	PDEPQ        SI, R8, SI
-	VMOVQ        DI, X4
-	VPINSRQ      $0x01, SI, X4, X4
+	VMOVQ        DI, X3
+	VPINSRQ      $0x01, SI, X3, X3
 	MOVWLZX      8(CX), SI
 	MOVWLZX      10(CX), DI
 	MOVL         SI, R8
@@ -389,8 +387,7 @@ loop:
 	MOVL         SI, R11
 	SHLL         $0x10, R11
 	ORL          R11, R10
-	ORL          $0xff000000, R10
-	VMOVD        R10, X5
+	VMOVD        R10, X4
 	MOVL         DI, R10
 	SHRL         $0x0b, R10
 	IMUL3Q       $0x0000020f, R10, R10
@@ -412,8 +409,7 @@ loop:
 	MOVL         DI, R13
 	SHLL         $0x10, R13
 	ORL          R13, R12
-	ORL          $0xff000000, R12
-	VPINSRD      $0x01, R12, X5, X5
+	VPINSRD      $0x01, R12, X4, X4
 	LEAQ         1(R10)(R8*2), R12
 	IMUL3Q       $0x000002ab, R12, R12
 	SHRL         $0x0b, R12
@@ -438,40 +434,36 @@ loop:
 	MOVL         R11, R10
 	SHLL         $0x10, R10
 	ORL          R10, DI
-	ORL          $0xff000000, DI
-	VPINSRD      $0x02, DI, X5, X5
+	VPINSRD      $0x02, DI, X4, X4
 	MOVL         R9, DI
 	SHLL         $0x08, DI
 	ORL          R8, DI
 	SHLL         $0x10, SI
 	ORL          SI, DI
-	ORL          $0xff000000, DI
-	VPINSRD      $0x03, DI, X5, X5
-	VPBROADCASTD 12(CX), Y6
-	VPSRLVD      Y0, Y6, Y7
-	VPAND        Y2, Y7, Y7
-	VPSRLVD      Y1, Y6, Y6
+	VPINSRD      $0x03, DI, X4, X4
+	VPBROADCASTD 12(CX), Y5
+	VPSRLVD      Y0, Y5, Y6
 	VPAND        Y2, Y6, Y6
-	VPERMD       Y5, Y7, Y7
-	VPERMD       Y5, Y6, Y6
-	VPAND        Y3, Y7, Y7
-	VPAND        Y3, Y6, Y6
-	VPMOVZXBD    X4, Y8
-	VPSLLD       $0x04, Y8, Y9
-	VPADDD       Y9, Y8, Y8
-	VPSLLD       $0x18, Y8, Y8
-	VPOR         Y8, Y7, Y7
-	VPSRLDQ      $0x08, X4, X4
-	VPMOVZXBD    X4, Y4
-	VPSLLD       $0x04, Y4, Y8
-	VPADDD       Y8, Y4, Y4
-	VPSLLD       $0x18, Y4, Y4
-	VPOR         Y4, Y6, Y6
-	VMOVDQU      X7, (AX)
-	VEXTRACTI128 $0x01, Y7, (AX)(BX*1)
+	VPSRLVD      Y1, Y5, Y5
+	VPAND        Y2, Y5, Y5
+	VPERMD       Y4, Y6, Y6
+	VPERMD       Y4, Y5, Y5
+	VPMOVZXBD    X3, Y7
+	VPSLLD       $0x04, Y7, Y8
+	VPADDD       Y8, Y7, Y7
+	VPSLLD       $0x18, Y7, Y7
+	VPOR         Y7, Y6, Y6
+	VPSRLDQ      $0x08, X3, X3
+	VPMOVZXBD    X3, Y3
+	VPSLLD       $0x04, Y3, Y7
+	VPADDD       Y7, Y3, Y3
+	VPSLLD       $0x18, Y3, Y3
+	VPOR         Y3, Y5, Y5
+	VMOVDQU      X6, (AX)
+	VEXTRACTI128 $0x01, Y6, (AX)(BX*1)
 	LEAQ         (AX)(BX*2), SI
-	VMOVDQU      X6, (SI)
-	VEXTRACTI128 $0x01, Y6, (SI)(BX*1)
+	VMOVDQU      X5, (SI)
+	VEXTRACTI128 $0x01, Y5, (SI)(BX*1)
 	ADDQ         $0x10, CX
 	ADDQ         $0x10, AX
 	DECQ         DX
@@ -490,8 +482,6 @@ TEXT ·DecodeBC3RowAVX2(SB), NOSPLIT, $0-32
 	VMOVDQU  decodeIdxShiftsHi<>+0(SB), Y1
 	VPCMPEQD Y2, Y2, Y2
 	VPSRLD   $0x1e, Y2, Y2
-	VPCMPEQD Y3, Y3, Y3
-	VPSRLD   $0x08, Y3, Y3
 
 loop:
 	MOVBLZX      (CX), SI
@@ -500,16 +490,16 @@ loop:
 	LEAQ         decodeAlphaPalConsts<>+0(SB), R9
 	CMPL         SI, DI
 	CMOVQHI      R9, R8
-	VMOVD        SI, X4
+	VMOVD        SI, X3
+	VPBROADCASTW X3, X3
+	VMOVD        DI, X4
 	VPBROADCASTW X4, X4
-	VMOVD        DI, X5
-	VPBROADCASTW X5, X5
-	VPMULLW      (R8), X4, X4
-	VPMULLW      16(R8), X5, X5
-	VPADDW       X5, X4, X4
-	VPADDW       32(R8), X4, X4
-	VPMULHUW     48(R8), X4, X4
-	VPACKUSWB    X4, X4, X4
+	VPMULLW      (R8), X3, X3
+	VPMULLW      16(R8), X4, X4
+	VPADDW       X4, X3, X3
+	VPADDW       32(R8), X3, X3
+	VPMULHUW     48(R8), X3, X3
+	VPACKUSWB    X3, X3, X3
 	MOVL         2(CX), SI
 	MOVWLZX      6(CX), DI
 	SHLQ         $0x20, DI
@@ -518,9 +508,9 @@ loop:
 	PDEPQ        DI, SI, R8
 	SHRQ         $0x18, SI
 	PDEPQ        DI, SI, SI
-	VMOVQ        R8, X5
-	VPINSRQ      $0x01, SI, X5, X5
-	VPSHUFB      X5, X4, X4
+	VMOVQ        R8, X4
+	VPINSRQ      $0x01, SI, X4, X4
+	VPSHUFB      X4, X3, X3
 	MOVWLZX      8(CX), SI
 	MOVWLZX      10(CX), DI
 	MOVL         SI, R8
@@ -544,8 +534,7 @@ loop:
 	MOVL         SI, R11
 	SHLL         $0x10, R11
 	ORL          R11, R10
-	ORL          $0xff000000, R10
-	VMOVD        R10, X5
+	VMOVD        R10, X4
 	MOVL         DI, R10
 	SHRL         $0x0b, R10
 	IMUL3Q       $0x0000020f, R10, R10
@@ -567,8 +556,7 @@ loop:
 	MOVL         DI, R13
 	SHLL         $0x10, R13
 	ORL          R13, R12
-	ORL          $0xff000000, R12
-	VPINSRD      $0x01, R12, X5, X5
+	VPINSRD      $0x01, R12, X4, X4
 	LEAQ         1(R10)(R8*2), R12
 	IMUL3Q       $0x000002ab, R12, R12
 	SHRL         $0x0b, R12
@@ -593,36 +581,32 @@ loop:
 	MOVL         R11, R10
 	SHLL         $0x10, R10
 	ORL          R10, DI
-	ORL          $0xff000000, DI
-	VPINSRD      $0x02, DI, X5, X5
+	VPINSRD      $0x02, DI, X4, X4
 	MOVL         R9, DI
 	SHLL         $0x08, DI
 	ORL          R8, DI
 	SHLL         $0x10, SI
 	ORL          SI, DI
-	ORL          $0xff000000, DI
-	VPINSRD      $0x03, DI, X5, X5
-	VPBROADCASTD 12(CX), Y6
-	VPSRLVD      Y0, Y6, Y7
-	VPAND        Y2, Y7, Y7
-	VPSRLVD      Y1, Y6, Y6
+	VPINSRD      $0x03, DI, X4, X4
+	VPBROADCASTD 12(CX), Y5
+	VPSRLVD      Y0, Y5, Y6
 	VPAND        Y2, Y6, Y6
-	VPERMD       Y5, Y7, Y7
-	VPERMD       Y5, Y6, Y6
-	VPAND        Y3, Y7, Y7
-	VPAND        Y3, Y6, Y6
-	VPMOVZXBD    X4, Y8
-	VPSLLD       $0x18, Y8, Y8
-	VPOR         Y8, Y7, Y7
-	VPSRLDQ      $0x08, X4, X4
-	VPMOVZXBD    X4, Y8
-	VPSLLD       $0x18, Y8, Y8
-	VPOR         Y8, Y6, Y6
-	VMOVDQU      X7, (AX)
-	VEXTRACTI128 $0x01, Y7, (AX)(BX*1)
+	VPSRLVD      Y1, Y5, Y5
+	VPAND        Y2, Y5, Y5
+	VPERMD       Y4, Y6, Y6
+	VPERMD       Y4, Y5, Y5
+	VPMOVZXBD    X3, Y7
+	VPSLLD       $0x18, Y7, Y7
+	VPOR         Y7, Y6, Y6
+	VPSRLDQ      $0x08, X3, X3
+	VPMOVZXBD    X3, Y7
+	VPSLLD       $0x18, Y7, Y7
+	VPOR         Y7, Y5, Y5
+	VMOVDQU      X6, (AX)
+	VEXTRACTI128 $0x01, Y6, (AX)(BX*1)
 	LEAQ         (AX)(BX*2), SI
-	VMOVDQU      X6, (SI)
-	VEXTRACTI128 $0x01, Y6, (SI)(BX*1)
+	VMOVDQU      X5, (SI)
+	VEXTRACTI128 $0x01, Y5, (SI)(BX*1)
 	ADDQ         $0x10, CX
 	ADDQ         $0x10, AX
 	DECQ         DX

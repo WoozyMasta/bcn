@@ -74,25 +74,6 @@ func expand565RGB(c GPVirtual) (r8, g8, b8 GPVirtual) {
 	return r8, g8, b8
 }
 
-// expand565 expands a packed RGB565 word and additionally packs the channels
-// into a little-endian RGBA dword (alpha 0xFF).
-func expand565(c GPVirtual) (packed, r8, g8, b8 GPVirtual) {
-	r8, g8, b8 = expand565RGB(c)
-
-	packed = GP32()
-	MOVL(g8, packed)
-	SHLL(Imm(8), packed)
-	ORL(r8, packed)
-
-	t := GP32()
-	MOVL(b8, t)
-	SHLL(Imm(16), t)
-	ORL(t, packed)
-	ORL(U32(0xFF000000), packed)
-
-	return packed, r8, g8, b8
-}
-
 // interp3 emits (2*a + b + 1) / 3 for 8-bit channels via the exact
 // multiply-shift (n*683)>>11 (exact for n <= 766).
 func interp3(a, b GPVirtual) GPVirtual {
@@ -129,18 +110,23 @@ func packRGB(r, g, b GPVirtual, alpha uint32) GPVirtual {
 // (entries 0..3 as little-endian RGBA dwords, upper lanes zero).
 // Entries are inserted into the vector as soon as they are packed to keep GP register pressure low;
 // channel pairs are interpolated together so their source registers die early.
-// opaque selects BC2/BC3's mandatory four-color mode,
-// including c0 <= c1; BC1 passes false for its 1-bit alpha mode.
+// opaque selects BC2/BC3's mandatory four-color mode, including c0 <= c1.
+// Their palette alpha is zero so the separately decoded alpha can be ORed in.
 func emitBC1Palette(c0, c1 GPVirtual, opaque bool) VecVirtual {
 	pal := YMM()
 
-	p0, r0, g0, b0 := expand565(c0)
+	alpha := uint32(255)
+	if opaque {
+		alpha = 0
+	}
+
+	r0, g0, b0 := expand565RGB(c0)
 	// VEX VMOVD zeroes lanes 1..3 and the upper YMM half: entry 3 of the
 	// 3-color mode (transparent black) is in place from the start.
-	VMOVD(p0, pal.AsX())
+	VMOVD(packRGB(r0, g0, b0, alpha), pal.AsX())
 
-	p1, r1, g1, b1 := expand565(c1)
-	VPINSRD(Imm(1), p1, pal.AsX(), pal.AsX())
+	r1, g1, b1 := expand565RGB(c1)
+	VPINSRD(Imm(1), packRGB(r1, g1, b1, alpha), pal.AsX(), pal.AsX())
 
 	if !opaque {
 		CMPL(c0.As32(), c1.As32())
@@ -171,8 +157,8 @@ func emitBC1Palette(c0, c1 GPVirtual, opaque bool) VecVirtual {
 	eb2 := interp3(b0, b1)
 	eb3 := interp3(b1, b0)
 
-	VPINSRD(Imm(2), packRGB(er2, eg2, eb2, 255), pal.AsX(), pal.AsX())
-	VPINSRD(Imm(3), packRGB(er3, eg3, eb3, 255), pal.AsX(), pal.AsX())
+	VPINSRD(Imm(2), packRGB(er2, eg2, eb2, alpha), pal.AsX(), pal.AsX())
+	VPINSRD(Imm(3), packRGB(er3, eg3, eb3, alpha), pal.AsX(), pal.AsX())
 
 	Label("merge")
 
@@ -453,10 +439,6 @@ func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 	VPCMPEQD(mask3, mask3, mask3)
 	VPSRLD(Imm(30), mask3, mask3)
 
-	maskRGB := YMM()
-	VPCMPEQD(maskRGB, maskRGB, maskRGB)
-	VPSRLD(Imm(8), maskRGB, maskRGB)
-
 	Label("loop")
 
 	alpha16 := emitAlphaBytes(src, 0, ac)
@@ -485,8 +467,6 @@ func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 
 	px1 := YMM()
 	VPERMD(pal, i1, px1)
-	VPAND(maskRGB, px0, px0)
-	VPAND(maskRGB, px1, px1)
 
 	ad := YMM()
 	VPMOVZXBD(alpha16, ad)
@@ -576,10 +556,6 @@ func genDecodeBC2Row(c *decodeConsts) {
 	VPCMPEQD(mask3, mask3, mask3)
 	VPSRLD(Imm(30), mask3, mask3)
 
-	maskRGB := YMM()
-	VPCMPEQD(maskRGB, maskRGB, maskRGB)
-	VPSRLD(Imm(8), maskRGB, maskRGB)
-
 	Label("loop")
 
 	nib := emitBC2Nibbles(src)
@@ -608,8 +584,6 @@ func genDecodeBC2Row(c *decodeConsts) {
 
 	px1 := YMM()
 	VPERMD(pal, i1, px1)
-	VPAND(maskRGB, px0, px0)
-	VPAND(maskRGB, px1, px1)
 
 	emitBC2AlphaInto(nib, px0)
 
