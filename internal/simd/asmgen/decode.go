@@ -17,6 +17,7 @@ var grayMulConst Mem
 type decodeConsts struct {
 	shiftsLo Mem // dword shifts 0,2,..,14 for color index extraction (pixels 0-7)
 	shiftsHi Mem // dword shifts 16,18,..,30 (pixels 8-15)
+	rgbThird Mem // Q15 reciprocal of three for BC2/BC3 color interpolation
 }
 
 // genDecodeConsts emits the shared constant globals.
@@ -33,7 +34,11 @@ func genDecodeConsts() decodeConsts {
 		DATA(i*4, U32(uint32(16+i*2))) // #nosec G115 // small loop constants.
 	}
 
-	return decodeConsts{shiftsLo: lo, shiftsHi: hi}
+	rgbThird := GLOBL("decodeRGBThird", RODATA|NOPTR)
+
+	DATA(0, U16(10923))
+
+	return decodeConsts{shiftsLo: lo, shiftsHi: hi, rgbThird: rgbThird}
 }
 
 // genMiscConsts emits small shared scalar constants.
@@ -161,6 +166,36 @@ func emitBC1Palette(c0, c1 GPVirtual, opaque bool) VecVirtual {
 	VPINSRD(Imm(3), packRGB(er3, eg3, eb3, alpha), pal.AsX(), pal.AsX())
 
 	Label("merge")
+
+	return pal
+}
+
+// emitBC23Palette builds the four-color palette with zero alpha for BC2/BC3.
+func emitBC23Palette(c0, c1 GPVirtual, rgbThird VecVirtual) VecVirtual {
+	pal := YMM()
+
+	r0, g0, b0 := expand565RGB(c0)
+	VMOVD(packRGB(r0, g0, b0, 0), pal.AsX())
+
+	r1, g1, b1 := expand565RGB(c1)
+	VPINSRD(Imm(1), packRGB(r1, g1, b1, 0), pal.AsX(), pal.AsX())
+
+	// Each half holds one endpoint as four words. Swap halves to form
+	// 2*c0+c1 and 2*c1+c0 in parallel, leaving the alpha lanes zero.
+	endpoints := XMM()
+	VPMOVZXBW(pal.AsX(), endpoints)
+
+	swapped := XMM()
+	VPSHUFD(Imm(0x4E), endpoints, swapped)
+
+	mixed := XMM()
+	VPADDW(endpoints, endpoints, mixed)
+	VPADDW(swapped, mixed, mixed)
+
+	// Rounded Q15 multiply by 10923 gives (n+1)/3 exactly for n in [0,765].
+	VPMULHRSW(rgbThird, mixed, mixed)
+	VPACKUSWB(mixed, mixed, mixed)
+	VPUNPCKLQDQ(mixed, pal.AsX(), pal.AsX())
 
 	return pal
 }
@@ -439,6 +474,9 @@ func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 	VPCMPEQD(mask3, mask3, mask3)
 	VPSRLD(Imm(30), mask3, mask3)
 
+	rgbThird := XMM()
+	VPBROADCASTW(c.rgbThird, rgbThird)
+
 	Label("loop")
 
 	alpha16 := emitAlphaBytes(src, 0, ac)
@@ -449,7 +487,7 @@ func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 	c1 := GP32()
 	MOVWLZX(Mem{Base: src, Disp: 10}, c1)
 
-	pal := emitBC1Palette(c0, c1, true)
+	pal := emitBC23Palette(c0, c1, rgbThird)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 12}, yIdx)
@@ -532,7 +570,7 @@ func emitBC2AlphaInto(nib VecVirtual, px VecVirtual) {
 }
 
 // genDecodeBC2Row emits the AVX2+BMI2 kernel decoding n interior BC2 blocks.
-// Color decoding mirrors BC1; alpha is the explicit 4-bit field expanded *17.
+// The palette always has four colors. The explicit 4-bit alpha is multiplied by 17.
 func genDecodeBC2Row(c *decodeConsts) {
 	TEXT("DecodeBC2RowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
 	Pragma("noescape")
@@ -556,6 +594,9 @@ func genDecodeBC2Row(c *decodeConsts) {
 	VPCMPEQD(mask3, mask3, mask3)
 	VPSRLD(Imm(30), mask3, mask3)
 
+	rgbThird := XMM()
+	VPBROADCASTW(c.rgbThird, rgbThird)
+
 	Label("loop")
 
 	nib := emitBC2Nibbles(src)
@@ -566,7 +607,7 @@ func genDecodeBC2Row(c *decodeConsts) {
 	c1 := GP32()
 	MOVWLZX(Mem{Base: src, Disp: 10}, c1)
 
-	pal := emitBC1Palette(c0, c1, true)
+	pal := emitBC23Palette(c0, c1, rgbThird)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 12}, yIdx)

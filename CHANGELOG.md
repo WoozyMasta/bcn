@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning][].
   especially for uniform blocks and Fast quality.
 * Use the same RGB weights for BC2 color endpoint fitting and index selection.
 * Fix BC2 and BC3 color indices when PCA returns equal or reversed endpoints.
+* Speed up BC2 and BC3 decoding on CPUs with AVX2 and BMI2.
 * Convert premultiplied images to straight alpha
   before encoding or generating mipmaps.
 * Encode tightly packed NRGBA images
