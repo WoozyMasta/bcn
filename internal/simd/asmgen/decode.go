@@ -17,7 +17,7 @@ var grayMulConst Mem
 type decodeConsts struct {
 	shiftsLo Mem // dword shifts 0,2,..,14 for color index extraction (pixels 0-7)
 	shiftsHi Mem // dword shifts 16,18,..,30 (pixels 8-15)
-	rgbThird Mem // Q15 reciprocal of three for BC2/BC3 color interpolation
+	rgbThird Mem // Q15 reciprocal of three for four-color interpolation
 }
 
 // genDecodeConsts emits the shared constant globals.
@@ -110,60 +110,38 @@ func packRGB(r, g, b GPVirtual, alpha uint32) GPVirtual {
 	return p
 }
 
-// emitBC1Palette emits scalar BC1 palette construction for endpoints c0, c1
-// (zero-extended 16-bit) and returns the palette in the low XMM lanes of a YMM register
-// (entries 0..3 as little-endian RGBA dwords, upper lanes zero).
-// Entries are inserted into the vector as soon as they are packed to keep GP register pressure low;
-// channel pairs are interpolated together so their source registers die early.
-// opaque selects BC2/BC3's mandatory four-color mode, including c0 <= c1.
-// Their palette alpha is zero so the separately decoded alpha can be ORed in.
-func emitBC1Palette(c0, c1 GPVirtual, opaque bool) VecVirtual {
+// emitBC1Palette builds a BC1 palette from two RGB565 endpoints.
+// When c0 <= c1, entry 2 is the truncated midpoint and entry 3 is transparent black.
+func emitBC1Palette(c0, c1 GPVirtual, rgbThird VecVirtual) VecVirtual {
 	pal := YMM()
-
-	alpha := uint32(255)
-	if opaque {
-		alpha = 0
-	}
 
 	r0, g0, b0 := expand565RGB(c0)
 	// VEX VMOVD zeroes lanes 1..3 and the upper YMM half: entry 3 of the
 	// 3-color mode (transparent black) is in place from the start.
-	VMOVD(packRGB(r0, g0, b0, alpha), pal.AsX())
+	VMOVD(packRGB(r0, g0, b0, 255), pal.AsX())
 
 	r1, g1, b1 := expand565RGB(c1)
-	VPINSRD(Imm(1), packRGB(r1, g1, b1, alpha), pal.AsX(), pal.AsX())
+	VPINSRD(Imm(1), packRGB(r1, g1, b1, 255), pal.AsX(), pal.AsX())
 
-	if !opaque {
-		CMPL(c0.As32(), c1.As32())
-		JHI(LabelRef("mode4"))
+	CMPL(c0.As32(), c1.As32())
+	JHI(LabelRef("mode4"))
 
-		// 3-color mode: entry 2 = (p0+p1)/2, entry 3 stays transparent black.
-		ar := GP32()
-		LEAQ(Mem{Base: r0.As64(), Index: r1.As64(), Scale: 1}, ar.As64())
-		SHRL(Imm(1), ar)
+	ar := GP32()
+	LEAQ(Mem{Base: r0.As64(), Index: r1.As64(), Scale: 1}, ar.As64())
+	SHRL(Imm(1), ar)
 
-		ag := GP32()
-		LEAQ(Mem{Base: g0.As64(), Index: g1.As64(), Scale: 1}, ag.As64())
-		SHRL(Imm(1), ag)
+	ag := GP32()
+	LEAQ(Mem{Base: g0.As64(), Index: g1.As64(), Scale: 1}, ag.As64())
+	SHRL(Imm(1), ag)
 
-		ab := GP32()
-		LEAQ(Mem{Base: b0.As64(), Index: b1.As64(), Scale: 1}, ab.As64())
-		SHRL(Imm(1), ab)
-		VPINSRD(Imm(2), packRGB(ar, ag, ab, 255), pal.AsX(), pal.AsX())
-		JMP(LabelRef("merge"))
-	}
+	ab := GP32()
+	LEAQ(Mem{Base: b0.As64(), Index: b1.As64(), Scale: 1}, ab.As64())
+	SHRL(Imm(1), ab)
+	VPINSRD(Imm(2), packRGB(ar, ag, ab, 255), pal.AsX(), pal.AsX())
+	JMP(LabelRef("merge"))
 
 	Label("mode4")
-
-	er2 := interp3(r0, r1)
-	er3 := interp3(r1, r0)
-	eg2 := interp3(g0, g1)
-	eg3 := interp3(g1, g0)
-	eb2 := interp3(b0, b1)
-	eb3 := interp3(b1, b0)
-
-	VPINSRD(Imm(2), packRGB(er2, eg2, eb2, alpha), pal.AsX(), pal.AsX())
-	VPINSRD(Imm(3), packRGB(er3, eg3, eb3, alpha), pal.AsX(), pal.AsX())
+	emitRGBThirds(pal, rgbThird)
 
 	Label("merge")
 
@@ -180,8 +158,16 @@ func emitBC23Palette(c0, c1 GPVirtual, rgbThird VecVirtual) VecVirtual {
 	r1, g1, b1 := expand565RGB(c1)
 	VPINSRD(Imm(1), packRGB(r1, g1, b1, 0), pal.AsX(), pal.AsX())
 
+	emitRGBThirds(pal, rgbThird)
+
+	return pal
+}
+
+// emitRGBThirds fills palette entries 2 and 3 from RGBA endpoints in entries 0 and 1.
+// Both endpoints use the same alpha (255 for BC1, 0 for BC2/BC3).
+func emitRGBThirds(pal, rgbThird VecVirtual) {
 	// Each half holds one endpoint as four words. Swap halves to form
-	// 2*c0+c1 and 2*c1+c0 in parallel, leaving the alpha lanes zero.
+	// 2*c0+c1 and 2*c1+c0 in parallel.
 	endpoints := XMM()
 	VPMOVZXBW(pal.AsX(), endpoints)
 
@@ -196,8 +182,6 @@ func emitBC23Palette(c0, c1 GPVirtual, rgbThird VecVirtual) VecVirtual {
 	VPMULHRSW(rgbThird, mixed, mixed)
 	VPACKUSWB(mixed, mixed, mixed)
 	VPUNPCKLQDQ(mixed, pal.AsX(), pal.AsX())
-
-	return pal
 }
 
 // genAlphaConsts emits weight/bias/multiplier vectors for branch-reduced
@@ -813,6 +797,9 @@ func genDecodeBC1Row(c *decodeConsts) {
 	VPCMPEQD(mask3, mask3, mask3)
 	VPSRLD(Imm(30), mask3, mask3)
 
+	rgbThird := XMM()
+	VPBROADCASTW(c.rgbThird, rgbThird)
+
 	Label("loop")
 
 	c0 := GP32()
@@ -821,7 +808,7 @@ func genDecodeBC1Row(c *decodeConsts) {
 	c1 := GP32()
 	MOVWLZX(Mem{Base: src, Disp: 2}, c1)
 
-	pal := emitBC1Palette(c0, c1, false)
+	pal := emitBC1Palette(c0, c1, rgbThird)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 4}, yIdx)

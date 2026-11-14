@@ -215,14 +215,15 @@ GLOBL bc7IndexConsts<>(SB), RODATA|NOPTR, $64
 // func DecodeBC1RowAVX2(dst *byte, src *byte, n int, stride int)
 // Requires: AVX, AVX2
 TEXT ·DecodeBC1RowAVX2(SB), NOSPLIT, $0-32
-	MOVQ     dst+0(FP), AX
-	MOVQ     src+8(FP), CX
-	MOVQ     n+16(FP), DX
-	MOVQ     stride+24(FP), BX
-	VMOVDQU  decodeIdxShiftsLo<>+0(SB), Y0
-	VMOVDQU  decodeIdxShiftsHi<>+0(SB), Y1
-	VPCMPEQD Y2, Y2, Y2
-	VPSRLD   $0x1e, Y2, Y2
+	MOVQ         dst+0(FP), AX
+	MOVQ         src+8(FP), CX
+	MOVQ         n+16(FP), DX
+	MOVQ         stride+24(FP), BX
+	VMOVDQU      decodeIdxShiftsLo<>+0(SB), Y0
+	VMOVDQU      decodeIdxShiftsHi<>+0(SB), Y1
+	VPCMPEQD     Y2, Y2, Y2
+	VPSRLD       $0x1e, Y2, Y2
+	VPBROADCASTW decodeRGBThird<>+0(SB), X3
 
 loop:
 	MOVWLZX (CX), SI
@@ -250,7 +251,7 @@ loop:
 	SHLL    $0x10, R12
 	ORL     R12, R11
 	ORL     $0xff000000, R11
-	VMOVD   R11, X3
+	VMOVD   R11, X4
 	MOVL    DI, R11
 	SHRL    $0x0b, R11
 	IMUL3Q  $0x0000020f, R11, R11
@@ -274,7 +275,7 @@ loop:
 	SHLL    $0x10, R15
 	ORL     R15, R14
 	ORL     $0xff000000, R14
-	VPINSRD $0x01, R14, X3, X3
+	VPINSRD $0x01, R14, X4, X4
 	CMPL    SI, DI
 	JHI     mode4
 	LEAQ    (R8)(R11*1), SI
@@ -289,57 +290,31 @@ loop:
 	SHLL    $0x10, SI
 	ORL     SI, DI
 	ORL     $0xff000000, DI
-	VPINSRD $0x02, DI, X3, X3
+	VPINSRD $0x02, DI, X4, X4
 	JMP     merge
 
 mode4:
-	LEAQ    1(R11)(R8*2), SI
-	IMUL3Q  $0x000002ab, SI, SI
-	SHRL    $0x0b, SI
-	LEAQ    1(R8)(R11*2), DI
-	IMUL3Q  $0x000002ab, DI, DI
-	SHRL    $0x0b, DI
-	LEAQ    1(R12)(R9*2), R8
-	IMUL3Q  $0x000002ab, R8, R8
-	SHRL    $0x0b, R8
-	LEAQ    1(R9)(R12*2), R9
-	IMUL3Q  $0x000002ab, R9, R9
-	SHRL    $0x0b, R9
-	LEAQ    1(R13)(R10*2), R11
-	IMUL3Q  $0x000002ab, R11, R11
-	SHRL    $0x0b, R11
-	LEAQ    1(R10)(R13*2), R10
-	IMUL3Q  $0x000002ab, R10, R10
-	SHRL    $0x0b, R10
-	SHLL    $0x08, R8
-	ORL     SI, R8
-	MOVL    R11, SI
-	SHLL    $0x10, SI
-	ORL     SI, R8
-	ORL     $0xff000000, R8
-	VPINSRD $0x02, R8, X3, X3
-	MOVL    R9, SI
-	SHLL    $0x08, SI
-	ORL     DI, SI
-	MOVL    R10, DI
-	SHLL    $0x10, DI
-	ORL     DI, SI
-	ORL     $0xff000000, SI
-	VPINSRD $0x03, SI, X3, X3
+	VPMOVZXBW   X4, X5
+	VPSHUFD     $0x4e, X5, X6
+	VPADDW      X5, X5, X5
+	VPADDW      X6, X5, X5
+	VPMULHRSW   X3, X5, X5
+	VPACKUSWB   X5, X5, X5
+	VPUNPCKLQDQ X5, X4, X4
 
 merge:
-	VPBROADCASTD 4(CX), Y4
-	VPSRLVD      Y0, Y4, Y5
+	VPBROADCASTD 4(CX), Y5
+	VPSRLVD      Y0, Y5, Y6
+	VPAND        Y2, Y6, Y6
+	VPSRLVD      Y1, Y5, Y5
 	VPAND        Y2, Y5, Y5
-	VPSRLVD      Y1, Y4, Y4
-	VPAND        Y2, Y4, Y4
-	VPERMD       Y3, Y5, Y5
-	VPERMD       Y3, Y4, Y4
-	VMOVDQU      X5, (AX)
-	VEXTRACTI128 $0x01, Y5, (AX)(BX*1)
+	VPERMD       Y4, Y6, Y6
+	VPERMD       Y4, Y5, Y5
+	VMOVDQU      X6, (AX)
+	VEXTRACTI128 $0x01, Y6, (AX)(BX*1)
 	LEAQ         (AX)(BX*2), SI
-	VMOVDQU      X4, (SI)
-	VEXTRACTI128 $0x01, Y4, (SI)(BX*1)
+	VMOVDQU      X5, (SI)
+	VEXTRACTI128 $0x01, Y5, (SI)(BX*1)
 	ADDQ         $0x08, CX
 	ADDQ         $0x10, AX
 	DECQ         DX
