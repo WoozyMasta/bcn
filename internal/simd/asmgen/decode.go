@@ -18,6 +18,7 @@ type decodeConsts struct {
 	shiftsLo Mem // dword shifts 0,2,..,14 for color index extraction (pixels 0-7)
 	shiftsHi Mem // dword shifts 16,18,..,30 (pixels 8-15)
 	rgbThird Mem // Q15 reciprocal of three for four-color interpolation
+	rgb565   Mem // word vectors for unpacking two RGB565 endpoints
 }
 
 // genDecodeConsts emits the shared constant globals.
@@ -38,7 +39,22 @@ func genDecodeConsts() decodeConsts {
 
 	DATA(0, U16(10923))
 
-	return decodeConsts{shiftsLo: lo, shiftsHi: hi, rgbThird: rgbThird}
+	rgb565 := GLOBL("decodeRGB565", RODATA|NOPTR)
+	vectors := [][8]uint16{
+		{0x0100, 0x0100, 0x0100, 0x8080, 0x0302, 0x0302, 0x0302, 0x8080}, // shuffle
+		{1, 32, 2048, 0, 1, 32, 2048, 0},                                 // align
+		{0xf800, 0xfc00, 0xf800, 0, 0xf800, 0xfc00, 0xf800, 0},           // mask
+		{4212, 4145, 4212, 0, 4212, 4145, 4212, 0},                       // scale
+		{0, 0, 0, 255, 0, 0, 0, 255},                                     // opaque alpha
+	}
+
+	for vector, words := range vectors {
+		for lane, word := range words {
+			DATA(vector*16+lane*2, U16(word))
+		}
+	}
+
+	return decodeConsts{shiftsLo: lo, shiftsHi: hi, rgbThird: rgbThird, rgb565: rgb565}
 }
 
 // genMiscConsts emits small shared scalar constants.
@@ -90,98 +106,81 @@ func interp3(a, b GPVirtual) GPVirtual {
 	return t
 }
 
-// packRGB packs three 8-bit channel registers and alpha into an RGBA dword.
-// Channel values must already fit a byte; alpha is a compile-time constant.
-func packRGB(r, g, b GPVirtual, alpha uint32) GPVirtual {
-	p := GP32()
-	MOVL(g, p)
-	SHLL(Imm(8), p)
-	ORL(r, p)
+// emitRGB565 expands the two RGB565 endpoints at src into RGBA words with zero alpha.
+func emitRGB565(src, constants Mem) VecVirtual {
+	endpoints := XMM()
+	VMOVD(src, endpoints)
+	VPSHUFB(constants, endpoints, endpoints)
+	VPMULLW(constants.Offset(16), endpoints, endpoints)
+	VPAND(constants.Offset(32), endpoints, endpoints)
 
-	t := GP32()
-	MOVL(b, t)
-	SHLL(Imm(16), t)
-	ORL(t, p)
+	// After alignment and the common shift, R and B are v<<6 and G is v<<5.
+	// Rounded Q15 scaling with 4212 and 4145 matches 8-bit RGB565 expansion.
+	VPSRLW(Imm(5), endpoints, endpoints)
+	VPMULHRSW(constants.Offset(48), endpoints, endpoints)
 
-	if alpha != 0 {
-		ORL(U32(alpha<<24), p)
-	}
-
-	return p
+	return endpoints
 }
 
 // emitBC1Palette builds a BC1 palette from two RGB565 endpoints.
 // When c0 <= c1, entry 2 is the truncated midpoint and entry 3 is transparent black.
-func emitBC1Palette(c0, c1 GPVirtual, rgbThird VecVirtual) VecVirtual {
-	pal := YMM()
+func emitBC1Palette(src, constants Mem, rgbThird VecVirtual) VecVirtual {
+	endpoints := emitRGB565(src, constants)
+	VPOR(constants.Offset(64), endpoints, endpoints)
 
-	r0, g0, b0 := expand565RGB(c0)
-	// VEX VMOVD zeroes lanes 1..3 and the upper YMM half: entry 3 of the
-	// 3-color mode (transparent black) is in place from the start.
-	VMOVD(packRGB(r0, g0, b0, 255), pal.AsX())
+	c0 := GP32()
+	MOVWLZX(src, c0)
 
-	r1, g1, b1 := expand565RGB(c1)
-	VPINSRD(Imm(1), packRGB(r1, g1, b1, 255), pal.AsX(), pal.AsX())
+	c1 := GP32()
+	MOVWLZX(src.Offset(2), c1)
 
-	CMPL(c0.As32(), c1.As32())
+	CMPL(c0, c1)
 	JHI(LabelRef("mode4"))
 
-	ar := GP32()
-	LEAQ(Mem{Base: r0.As64(), Index: r1.As64(), Scale: 1}, ar.As64())
-	SHRL(Imm(1), ar)
-
-	ag := GP32()
-	LEAQ(Mem{Base: g0.As64(), Index: g1.As64(), Scale: 1}, ag.As64())
-	SHRL(Imm(1), ag)
-
-	ab := GP32()
-	LEAQ(Mem{Base: b0.As64(), Index: b1.As64(), Scale: 1}, ab.As64())
-	SHRL(Imm(1), ab)
-	VPINSRD(Imm(2), packRGB(ar, ag, ab, 255), pal.AsX(), pal.AsX())
+	mixed := XMM()
+	// Compute the midpoint in the high half, then move it down and zero entry 3.
+	VPSLLDQ(Imm(8), endpoints, mixed)
+	VPADDW(endpoints, mixed, mixed)
+	VPSRLW(Imm(1), mixed, mixed)
+	VPSRLDQ(Imm(8), mixed, mixed)
 	JMP(LabelRef("merge"))
 
 	Label("mode4")
-	emitRGBThirds(pal, rgbThird)
+	emitRGBThirds(endpoints, rgbThird, mixed)
 
 	Label("merge")
+
+	pal := YMM()
+	VPACKUSWB(mixed, endpoints, pal.AsX())
 
 	return pal
 }
 
 // emitBC23Palette builds the four-color palette with zero alpha for BC2/BC3.
-func emitBC23Palette(c0, c1 GPVirtual, rgbThird VecVirtual) VecVirtual {
+func emitBC23Palette(src, constants Mem, rgbThird VecVirtual) VecVirtual {
+	endpoints := emitRGB565(src, constants)
+
+	mixed := XMM()
+	emitRGBThirds(endpoints, rgbThird, mixed)
+
 	pal := YMM()
-
-	r0, g0, b0 := expand565RGB(c0)
-	VMOVD(packRGB(r0, g0, b0, 0), pal.AsX())
-
-	r1, g1, b1 := expand565RGB(c1)
-	VPINSRD(Imm(1), packRGB(r1, g1, b1, 0), pal.AsX(), pal.AsX())
-
-	emitRGBThirds(pal, rgbThird)
+	VPACKUSWB(mixed, endpoints, pal.AsX())
 
 	return pal
 }
 
-// emitRGBThirds fills palette entries 2 and 3 from RGBA endpoints in entries 0 and 1.
-// Both endpoints use the same alpha (255 for BC1, 0 for BC2/BC3).
-func emitRGBThirds(pal, rgbThird VecVirtual) {
+// emitRGBThirds interpolates two RGBA endpoints stored as eight words.
+func emitRGBThirds(endpoints, rgbThird, mixed VecVirtual) {
 	// Each half holds one endpoint as four words. Swap halves to form
 	// 2*c0+c1 and 2*c1+c0 in parallel.
-	endpoints := XMM()
-	VPMOVZXBW(pal.AsX(), endpoints)
-
 	swapped := XMM()
 	VPSHUFD(Imm(0x4E), endpoints, swapped)
 
-	mixed := XMM()
 	VPADDW(endpoints, endpoints, mixed)
 	VPADDW(swapped, mixed, mixed)
 
 	// Rounded Q15 multiply by 10923 gives (n+1)/3 exactly for n in [0,765].
 	VPMULHRSW(rgbThird, mixed, mixed)
-	VPACKUSWB(mixed, mixed, mixed)
-	VPUNPCKLQDQ(mixed, pal.AsX(), pal.AsX())
 }
 
 // genAlphaConsts emits weight/bias/multiplier vectors for branch-reduced
@@ -465,13 +464,7 @@ func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 
 	alpha16 := emitAlphaBytes(src, 0, ac)
 
-	c0 := GP32()
-	MOVWLZX(Mem{Base: src, Disp: 8}, c0)
-
-	c1 := GP32()
-	MOVWLZX(Mem{Base: src, Disp: 10}, c1)
-
-	pal := emitBC23Palette(c0, c1, rgbThird)
+	pal := emitBC23Palette(Mem{Base: src, Disp: 8}, c.rgb565, rgbThird)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 12}, yIdx)
@@ -585,13 +578,7 @@ func genDecodeBC2Row(c *decodeConsts) {
 
 	nib := emitBC2Nibbles(src)
 
-	c0 := GP32()
-	MOVWLZX(Mem{Base: src, Disp: 8}, c0)
-
-	c1 := GP32()
-	MOVWLZX(Mem{Base: src, Disp: 10}, c1)
-
-	pal := emitBC23Palette(c0, c1, rgbThird)
+	pal := emitBC23Palette(Mem{Base: src, Disp: 8}, c.rgb565, rgbThird)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 12}, yIdx)
@@ -802,13 +789,7 @@ func genDecodeBC1Row(c *decodeConsts) {
 
 	Label("loop")
 
-	c0 := GP32()
-	MOVWLZX(Mem{Base: src}, c0)
-
-	c1 := GP32()
-	MOVWLZX(Mem{Base: src, Disp: 2}, c1)
-
-	pal := emitBC1Palette(c0, c1, rgbThird)
+	pal := emitBC1Palette(Mem{Base: src}, c.rgb565, rgbThird)
 
 	yIdx := YMM()
 	VPBROADCASTD(Mem{Base: src, Disp: 4}, yIdx)

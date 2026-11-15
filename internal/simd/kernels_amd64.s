@@ -55,6 +55,48 @@ GLOBL decodeIdxShiftsHi<>(SB), RODATA|NOPTR, $32
 DATA decodeRGBThird<>+0(SB)/2, $0x2aab
 GLOBL decodeRGBThird<>(SB), RODATA|NOPTR, $2
 
+DATA decodeRGB565<>+0(SB)/2, $0x0100
+DATA decodeRGB565<>+2(SB)/2, $0x0100
+DATA decodeRGB565<>+4(SB)/2, $0x0100
+DATA decodeRGB565<>+6(SB)/2, $0x8080
+DATA decodeRGB565<>+8(SB)/2, $0x0302
+DATA decodeRGB565<>+10(SB)/2, $0x0302
+DATA decodeRGB565<>+12(SB)/2, $0x0302
+DATA decodeRGB565<>+14(SB)/2, $0x8080
+DATA decodeRGB565<>+16(SB)/2, $0x0001
+DATA decodeRGB565<>+18(SB)/2, $0x0020
+DATA decodeRGB565<>+20(SB)/2, $0x0800
+DATA decodeRGB565<>+22(SB)/2, $0x0000
+DATA decodeRGB565<>+24(SB)/2, $0x0001
+DATA decodeRGB565<>+26(SB)/2, $0x0020
+DATA decodeRGB565<>+28(SB)/2, $0x0800
+DATA decodeRGB565<>+30(SB)/2, $0x0000
+DATA decodeRGB565<>+32(SB)/2, $0xf800
+DATA decodeRGB565<>+34(SB)/2, $0xfc00
+DATA decodeRGB565<>+36(SB)/2, $0xf800
+DATA decodeRGB565<>+38(SB)/2, $0x0000
+DATA decodeRGB565<>+40(SB)/2, $0xf800
+DATA decodeRGB565<>+42(SB)/2, $0xfc00
+DATA decodeRGB565<>+44(SB)/2, $0xf800
+DATA decodeRGB565<>+46(SB)/2, $0x0000
+DATA decodeRGB565<>+48(SB)/2, $0x1074
+DATA decodeRGB565<>+50(SB)/2, $0x1031
+DATA decodeRGB565<>+52(SB)/2, $0x1074
+DATA decodeRGB565<>+54(SB)/2, $0x0000
+DATA decodeRGB565<>+56(SB)/2, $0x1074
+DATA decodeRGB565<>+58(SB)/2, $0x1031
+DATA decodeRGB565<>+60(SB)/2, $0x1074
+DATA decodeRGB565<>+62(SB)/2, $0x0000
+DATA decodeRGB565<>+64(SB)/2, $0x0000
+DATA decodeRGB565<>+66(SB)/2, $0x0000
+DATA decodeRGB565<>+68(SB)/2, $0x0000
+DATA decodeRGB565<>+70(SB)/2, $0x00ff
+DATA decodeRGB565<>+72(SB)/2, $0x0000
+DATA decodeRGB565<>+74(SB)/2, $0x0000
+DATA decodeRGB565<>+76(SB)/2, $0x0000
+DATA decodeRGB565<>+78(SB)/2, $0x00ff
+GLOBL decodeRGB565<>(SB), RODATA|NOPTR, $80
+
 DATA decodeAlphaPalConsts<>+0(SB)/2, $0x0007
 DATA decodeAlphaPalConsts<>+2(SB)/2, $0x0000
 DATA decodeAlphaPalConsts<>+4(SB)/2, $0x0006
@@ -226,83 +268,31 @@ TEXT ·DecodeBC1RowAVX2(SB), NOSPLIT, $0-32
 	VPBROADCASTW decodeRGBThird<>+0(SB), X3
 
 loop:
-	MOVWLZX (CX), SI
-	MOVWLZX 2(CX), DI
-	MOVL    SI, R8
-	SHRL    $0x0b, R8
-	IMUL3Q  $0x0000020f, R8, R8
-	ADDL    $0x17, R8
-	SHRL    $0x06, R8
-	MOVL    SI, R9
-	SHRL    $0x05, R9
-	ANDL    $0x3f, R9
-	IMUL3Q  $0x00000103, R9, R9
-	ADDL    $0x21, R9
-	SHRL    $0x06, R9
-	MOVL    SI, R10
-	ANDL    $0x1f, R10
-	IMUL3Q  $0x0000020f, R10, R10
-	ADDL    $0x17, R10
-	SHRL    $0x06, R10
-	MOVL    R9, R11
-	SHLL    $0x08, R11
-	ORL     R8, R11
-	MOVL    R10, R12
-	SHLL    $0x10, R12
-	ORL     R12, R11
-	ORL     $0xff000000, R11
-	VMOVD   R11, X4
-	MOVL    DI, R11
-	SHRL    $0x0b, R11
-	IMUL3Q  $0x0000020f, R11, R11
-	ADDL    $0x17, R11
-	SHRL    $0x06, R11
-	MOVL    DI, R12
-	SHRL    $0x05, R12
-	ANDL    $0x3f, R12
-	IMUL3Q  $0x00000103, R12, R12
-	ADDL    $0x21, R12
-	SHRL    $0x06, R12
-	MOVL    DI, R13
-	ANDL    $0x1f, R13
-	IMUL3Q  $0x0000020f, R13, R13
-	ADDL    $0x17, R13
-	SHRL    $0x06, R13
-	MOVL    R12, R14
-	SHLL    $0x08, R14
-	ORL     R11, R14
-	MOVL    R13, R15
-	SHLL    $0x10, R15
-	ORL     R15, R14
-	ORL     $0xff000000, R14
-	VPINSRD $0x01, R14, X4, X4
-	CMPL    SI, DI
-	JHI     mode4
-	LEAQ    (R8)(R11*1), SI
-	SHRL    $0x01, SI
-	LEAQ    (R9)(R12*1), DI
-	SHRL    $0x01, DI
-	LEAQ    (R10)(R13*1), R8
-	SHRL    $0x01, R8
-	SHLL    $0x08, DI
-	ORL     SI, DI
-	MOVL    R8, SI
-	SHLL    $0x10, SI
-	ORL     SI, DI
-	ORL     $0xff000000, DI
-	VPINSRD $0x02, DI, X4, X4
-	JMP     merge
+	VMOVD     (CX), X4
+	VPSHUFB   decodeRGB565<>+0(SB), X4, X4
+	VPMULLW   decodeRGB565<>+16(SB), X4, X4
+	VPAND     decodeRGB565<>+32(SB), X4, X4
+	VPSRLW    $0x05, X4, X4
+	VPMULHRSW decodeRGB565<>+48(SB), X4, X4
+	VPOR      decodeRGB565<>+64(SB), X4, X4
+	MOVWLZX   (CX), SI
+	MOVWLZX   2(CX), DI
+	CMPL      SI, DI
+	JHI       mode4
+	VPSLLDQ   $0x08, X4, X5
+	VPADDW    X4, X5, X5
+	VPSRLW    $0x01, X5, X5
+	VPSRLDQ   $0x08, X5, X5
+	JMP       merge
 
 mode4:
-	VPMOVZXBW   X4, X5
-	VPSHUFD     $0x4e, X5, X6
-	VPADDW      X5, X5, X5
-	VPADDW      X6, X5, X5
-	VPMULHRSW   X3, X5, X5
-	VPACKUSWB   X5, X5, X5
-	VPUNPCKLQDQ X5, X4, X4
+	VPSHUFD   $0x4e, X4, X6
+	VPADDW    X4, X4, X5
+	VPADDW    X6, X5, X5
+	VPMULHRSW X3, X5, X5
 
 merge:
+	VPACKUSWB    X5, X4, X4
 	VPBROADCASTD 4(CX), Y5
 	VPSRLVD      Y0, Y5, Y6
 	VPAND        Y2, Y6, Y6
@@ -343,56 +333,17 @@ loop:
 	PDEPQ        SI, R8, SI
 	VMOVQ        DI, X4
 	VPINSRQ      $0x01, SI, X4, X4
-	MOVWLZX      8(CX), SI
-	MOVWLZX      10(CX), DI
-	MOVL         SI, R8
-	SHRL         $0x0b, R8
-	IMUL3Q       $0x0000020f, R8, R8
-	ADDL         $0x17, R8
-	SHRL         $0x06, R8
-	MOVL         SI, R9
-	SHRL         $0x05, R9
-	ANDL         $0x3f, R9
-	IMUL3Q       $0x00000103, R9, R9
-	ADDL         $0x21, R9
-	SHRL         $0x06, R9
-	ANDL         $0x1f, SI
-	IMUL3Q       $0x0000020f, SI, SI
-	ADDL         $0x17, SI
-	SHRL         $0x06, SI
-	SHLL         $0x08, R9
-	ORL          R8, R9
-	SHLL         $0x10, SI
-	ORL          SI, R9
-	VMOVD        R9, X5
-	MOVL         DI, SI
-	SHRL         $0x0b, SI
-	IMUL3Q       $0x0000020f, SI, SI
-	ADDL         $0x17, SI
-	SHRL         $0x06, SI
-	MOVL         DI, R8
-	SHRL         $0x05, R8
-	ANDL         $0x3f, R8
-	IMUL3Q       $0x00000103, R8, R8
-	ADDL         $0x21, R8
-	SHRL         $0x06, R8
-	ANDL         $0x1f, DI
-	IMUL3Q       $0x0000020f, DI, DI
-	ADDL         $0x17, DI
-	SHRL         $0x06, DI
-	SHLL         $0x08, R8
-	ORL          SI, R8
-	MOVL         DI, SI
-	SHLL         $0x10, SI
-	ORL          SI, R8
-	VPINSRD      $0x01, R8, X5, X5
-	VPMOVZXBW    X5, X6
-	VPSHUFD      $0x4e, X6, X7
-	VPADDW       X6, X6, X6
+	VMOVD        8(CX), X5
+	VPSHUFB      decodeRGB565<>+0(SB), X5, X5
+	VPMULLW      decodeRGB565<>+16(SB), X5, X5
+	VPAND        decodeRGB565<>+32(SB), X5, X5
+	VPSRLW       $0x05, X5, X5
+	VPMULHRSW    decodeRGB565<>+48(SB), X5, X5
+	VPSHUFD      $0x4e, X5, X7
+	VPADDW       X5, X5, X6
 	VPADDW       X7, X6, X6
 	VPMULHRSW    X3, X6, X6
-	VPACKUSWB    X6, X6, X6
-	VPUNPCKLQDQ  X6, X5, X5
+	VPACKUSWB    X6, X5, X5
 	VPBROADCASTD 12(CX), Y6
 	VPSRLVD      Y0, Y6, Y7
 	VPAND        Y2, Y7, Y7
@@ -464,56 +415,17 @@ loop:
 	VMOVQ        R8, X5
 	VPINSRQ      $0x01, SI, X5, X5
 	VPSHUFB      X5, X4, X4
-	MOVWLZX      8(CX), SI
-	MOVWLZX      10(CX), DI
-	MOVL         SI, R8
-	SHRL         $0x0b, R8
-	IMUL3Q       $0x0000020f, R8, R8
-	ADDL         $0x17, R8
-	SHRL         $0x06, R8
-	MOVL         SI, R9
-	SHRL         $0x05, R9
-	ANDL         $0x3f, R9
-	IMUL3Q       $0x00000103, R9, R9
-	ADDL         $0x21, R9
-	SHRL         $0x06, R9
-	ANDL         $0x1f, SI
-	IMUL3Q       $0x0000020f, SI, SI
-	ADDL         $0x17, SI
-	SHRL         $0x06, SI
-	SHLL         $0x08, R9
-	ORL          R8, R9
-	SHLL         $0x10, SI
-	ORL          SI, R9
-	VMOVD        R9, X5
-	MOVL         DI, SI
-	SHRL         $0x0b, SI
-	IMUL3Q       $0x0000020f, SI, SI
-	ADDL         $0x17, SI
-	SHRL         $0x06, SI
-	MOVL         DI, R8
-	SHRL         $0x05, R8
-	ANDL         $0x3f, R8
-	IMUL3Q       $0x00000103, R8, R8
-	ADDL         $0x21, R8
-	SHRL         $0x06, R8
-	ANDL         $0x1f, DI
-	IMUL3Q       $0x0000020f, DI, DI
-	ADDL         $0x17, DI
-	SHRL         $0x06, DI
-	SHLL         $0x08, R8
-	ORL          SI, R8
-	MOVL         DI, SI
-	SHLL         $0x10, SI
-	ORL          SI, R8
-	VPINSRD      $0x01, R8, X5, X5
-	VPMOVZXBW    X5, X6
-	VPSHUFD      $0x4e, X6, X7
-	VPADDW       X6, X6, X6
+	VMOVD        8(CX), X5
+	VPSHUFB      decodeRGB565<>+0(SB), X5, X5
+	VPMULLW      decodeRGB565<>+16(SB), X5, X5
+	VPAND        decodeRGB565<>+32(SB), X5, X5
+	VPSRLW       $0x05, X5, X5
+	VPMULHRSW    decodeRGB565<>+48(SB), X5, X5
+	VPSHUFD      $0x4e, X5, X7
+	VPADDW       X5, X5, X6
 	VPADDW       X7, X6, X6
 	VPMULHRSW    X3, X6, X6
-	VPACKUSWB    X6, X6, X6
-	VPUNPCKLQDQ  X6, X5, X5
+	VPACKUSWB    X6, X5, X5
 	VPBROADCASTD 12(CX), Y6
 	VPSRLVD      Y0, Y6, Y7
 	VPAND        Y2, Y7, Y7
