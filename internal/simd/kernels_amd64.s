@@ -312,8 +312,11 @@ merge:
 	VZEROUPPER
 	RET
 
+DATA decodeBC2NibbleMask<>+0(SB)/1, $0x0f
+GLOBL decodeBC2NibbleMask<>(SB), RODATA|NOPTR, $1
+
 // func DecodeBC2RowAVX2(dst *byte, src *byte, n int, stride int)
-// Requires: AVX, AVX2, BMI2
+// Requires: AVX, AVX2
 TEXT ·DecodeBC2RowAVX2(SB), NOSPLIT, $0-32
 	MOVQ         dst+0(FP), AX
 	MOVQ         src+8(FP), CX
@@ -324,49 +327,45 @@ TEXT ·DecodeBC2RowAVX2(SB), NOSPLIT, $0-32
 	VPCMPEQD     Y2, Y2, Y2
 	VPSRLD       $0x1e, Y2, Y2
 	VPBROADCASTW decodeRGBThird<>+0(SB), X3
+	VPBROADCASTB decodeBC2NibbleMask<>+0(SB), X4
 
 loop:
-	MOVQ         $0x0f0f0f0f0f0f0f0f, SI
-	MOVL         (CX), DI
-	PDEPQ        SI, DI, DI
-	MOVL         4(CX), R8
-	PDEPQ        SI, R8, SI
-	VMOVQ        DI, X4
-	VPINSRQ      $0x01, SI, X4, X4
-	VMOVD        8(CX), X5
-	VPSHUFB      decodeRGB565<>+0(SB), X5, X5
-	VPMULLW      decodeRGB565<>+16(SB), X5, X5
-	VPAND        decodeRGB565<>+32(SB), X5, X5
-	VPSRLW       $0x05, X5, X5
-	VPMULHRSW    decodeRGB565<>+48(SB), X5, X5
-	VPSHUFD      $0x4e, X5, X7
-	VPADDW       X5, X5, X6
-	VPADDW       X7, X6, X6
-	VPMULHRSW    X3, X6, X6
-	VPACKUSWB    X6, X5, X5
-	VPBROADCASTD 12(CX), Y6
-	VPSRLVD      Y0, Y6, Y7
+	VMOVQ        (CX), X5
+	VPSRLW       $0x04, X5, X6
+	VPUNPCKLBW   X6, X5, X5
+	VPAND        X4, X5, X5
+	VPSLLW       $0x04, X5, X6
+	VPOR         X6, X5, X5
+	VMOVD        8(CX), X6
+	VPSHUFB      decodeRGB565<>+0(SB), X6, X6
+	VPMULLW      decodeRGB565<>+16(SB), X6, X6
+	VPAND        decodeRGB565<>+32(SB), X6, X6
+	VPSRLW       $0x05, X6, X6
+	VPMULHRSW    decodeRGB565<>+48(SB), X6, X6
+	VPSHUFD      $0x4e, X6, X8
+	VPADDW       X6, X6, X7
+	VPADDW       X8, X7, X7
+	VPMULHRSW    X3, X7, X7
+	VPACKUSWB    X7, X6, X6
+	VPBROADCASTD 12(CX), Y7
+	VPSRLVD      Y0, Y7, Y8
+	VPAND        Y2, Y8, Y8
+	VPSRLVD      Y1, Y7, Y7
 	VPAND        Y2, Y7, Y7
-	VPSRLVD      Y1, Y6, Y6
-	VPAND        Y2, Y6, Y6
-	VPERMD       Y5, Y7, Y7
-	VPERMD       Y5, Y6, Y6
-	VPMOVZXBD    X4, Y8
-	VPSLLD       $0x04, Y8, Y9
-	VPADDD       Y9, Y8, Y8
-	VPSLLD       $0x18, Y8, Y8
-	VPOR         Y8, Y7, Y7
-	VPSRLDQ      $0x08, X4, X4
-	VPMOVZXBD    X4, Y4
-	VPSLLD       $0x04, Y4, Y8
-	VPADDD       Y8, Y4, Y4
-	VPSLLD       $0x18, Y4, Y4
-	VPOR         Y4, Y6, Y6
-	VMOVDQU      X7, (AX)
-	VEXTRACTI128 $0x01, Y7, (AX)(BX*1)
+	VPERMD       Y6, Y8, Y8
+	VPERMD       Y6, Y7, Y7
+	VPMOVZXBD    X5, Y9
+	VPSLLD       $0x18, Y9, Y9
+	VPOR         Y9, Y8, Y8
+	VPSRLDQ      $0x08, X5, X5
+	VPMOVZXBD    X5, Y5
+	VPSLLD       $0x18, Y5, Y5
+	VPOR         Y5, Y7, Y7
+	VMOVDQU      X8, (AX)
+	VEXTRACTI128 $0x01, Y8, (AX)(BX*1)
 	LEAQ         (AX)(BX*2), SI
-	VMOVDQU      X6, (SI)
-	VEXTRACTI128 $0x01, Y6, (SI)(BX*1)
+	VMOVDQU      X7, (SI)
+	VEXTRACTI128 $0x01, Y7, (SI)(BX*1)
 	ADDQ         $0x10, CX
 	ADDQ         $0x10, AX
 	DECQ         DX

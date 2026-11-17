@@ -17,7 +17,7 @@ func FindMinMaxSSE2(block *[64]byte) uint64
 func DecodeBC1RowAVX2(dst *byte, src *byte, n int, stride int)
 
 // DecodeBC2RowAVX2 decodes n consecutive interior BC2 blocks (16 bytes each)
-// into dst as 4 NRGBA rows of 16 bytes spaced stride bytes apart. Requires BMI2.
+// into dst as 4 NRGBA rows of 16 bytes spaced stride bytes apart.
 //
 //go:noescape
 func DecodeBC2RowAVX2(dst *byte, src *byte, n int, stride int)

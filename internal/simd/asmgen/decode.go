@@ -505,55 +505,46 @@ func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 	RET()
 }
 
-// emitBC2Nibbles expands the 16 explicit 4-bit alpha values
-// at src[0:8] into 16 bytes (values 0..15) in an XMM, in pixel order.
-// Two PDEPs spread each 32-bit nibble group (pixels 0-7 and 8-15)
-// into one byte per nibble.
-func emitBC2Nibbles(src Register) VecVirtual {
-	mask := GP64()
-	MOVQ(Imm(0x0F0F0F0F0F0F0F0F), mask)
+// emitBC2Alpha expands the 16 explicit alpha nibbles into bytes in pixel order.
+func emitBC2Alpha(src Register, mask VecVirtual) VecVirtual {
+	packed := XMM()
+	VMOVQ(Mem{Base: src}, packed)
 
-	vlo := GP64()
-	MOVL(Mem{Base: src}, vlo.As32())
+	high := XMM()
+	VPSRLW(Imm(4), packed, high)
 
-	loN := GP64()
-	PDEPQ(mask, vlo, loN)
+	alpha := XMM()
+	VPUNPCKLBW(high, packed, alpha)
+	VPAND(mask, alpha, alpha)
 
-	vhi := GP64()
-	MOVL(Mem{Base: src, Disp: 4}, vhi.As32())
+	// Replicate the low nibble to multiply each byte by 17 without crossing byte lanes.
+	shifted := XMM()
+	VPSLLW(Imm(4), alpha, shifted)
+	VPOR(shifted, alpha, alpha)
 
-	hiN := GP64()
-	PDEPQ(mask, vhi, hiN)
-
-	out := XMM()
-	VMOVQ(loN, out)
-	VPINSRQ(Imm(1), hiN, out, out)
-
-	return out
+	return alpha
 }
 
-// emitBC2AlphaInto expands 8 nibble bytes to dword alpha (value*17),
-// shifts to the high byte and ORs them into the masked color pixels.
-func emitBC2AlphaInto(nib VecVirtual, px VecVirtual) {
+// emitBC2AlphaInto places eight expanded alpha bytes in the color pixels.
+func emitBC2AlphaInto(alpha, px VecVirtual) {
 	ad := YMM()
-	VPMOVZXBD(nib, ad)
-
-	// value * 17 = (value << 4) + value, exact for nibbles (max 255).
-	t := YMM()
-	VPSLLD(Imm(4), ad, t)
-	VPADDD(t, ad, ad)
+	VPMOVZXBD(alpha, ad)
 	VPSLLD(Imm(24), ad, ad)
 	VPOR(ad, px, px)
 }
 
-// genDecodeBC2Row emits the AVX2+BMI2 kernel decoding n interior BC2 blocks.
+// genDecodeBC2Row emits the AVX2 kernel decoding n interior BC2 blocks.
 // The palette always has four colors. The explicit 4-bit alpha is multiplied by 17.
 func genDecodeBC2Row(c *decodeConsts) {
+	nibbleMask := GLOBL("decodeBC2NibbleMask", RODATA|NOPTR)
+
+	DATA(0, U8(0x0f))
+
 	TEXT("DecodeBC2RowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
 	Pragma("noescape")
 	Doc(
 		"DecodeBC2RowAVX2 decodes n consecutive interior BC2 blocks (16 bytes each)",
-		"into dst as 4 NRGBA rows of 16 bytes spaced stride bytes apart. Requires BMI2.",
+		"into dst as 4 NRGBA rows of 16 bytes spaced stride bytes apart.",
 	)
 
 	dst := Load(Param("dst"), GP64())
@@ -574,9 +565,12 @@ func genDecodeBC2Row(c *decodeConsts) {
 	rgbThird := XMM()
 	VPBROADCASTW(c.rgbThird, rgbThird)
 
+	mask := XMM()
+	VPBROADCASTB(nibbleMask, mask)
+
 	Label("loop")
 
-	nib := emitBC2Nibbles(src)
+	alpha := emitBC2Alpha(src, mask)
 
 	pal := emitBC23Palette(Mem{Base: src, Disp: 8}, c.rgb565, rgbThird)
 
@@ -597,11 +591,11 @@ func genDecodeBC2Row(c *decodeConsts) {
 	px1 := YMM()
 	VPERMD(pal, i1, px1)
 
-	emitBC2AlphaInto(nib, px0)
+	emitBC2AlphaInto(alpha, px0)
 
-	nibHi := XMM()
-	VPSRLDQ(Imm(8), nib, nibHi)
-	emitBC2AlphaInto(nibHi, px1)
+	alphaHi := XMM()
+	VPSRLDQ(Imm(8), alpha, alphaHi)
+	emitBC2AlphaInto(alphaHi, px1)
 
 	emitStore4Rows(px0, px1, dst, stride)
 

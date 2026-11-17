@@ -364,9 +364,9 @@ func decodeRangeBC1ASM(data, out []byte, width, height, bx, start, end int) bool
 	return true
 }
 
-// decodeRangeBC2ASM decodes blocks [start, end) with the AVX2+BMI2 row kernel.
+// decodeRangeBC2ASM decodes blocks [start, end) with the AVX2 row kernel.
 func decodeRangeBC2ASM(data, out []byte, width, height, bx, start, end int) bool {
-	if !decodeRangeASMAvailable(simd.HasAVX2BMI2, width, height, start, end) {
+	if !decodeRangeASMAvailable(simd.HasAVX2, width, height, start, end) {
 		return false
 	}
 
