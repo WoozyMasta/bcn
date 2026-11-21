@@ -373,6 +373,24 @@ loop:
 	VZEROUPPER
 	RET
 
+DATA decodeBC3AlphaShuffle<>+0(SB)/4, $0x00808080
+DATA decodeBC3AlphaShuffle<>+4(SB)/4, $0x01808080
+DATA decodeBC3AlphaShuffle<>+8(SB)/4, $0x02808080
+DATA decodeBC3AlphaShuffle<>+12(SB)/4, $0x03808080
+DATA decodeBC3AlphaShuffle<>+16(SB)/4, $0x04808080
+DATA decodeBC3AlphaShuffle<>+20(SB)/4, $0x05808080
+DATA decodeBC3AlphaShuffle<>+24(SB)/4, $0x06808080
+DATA decodeBC3AlphaShuffle<>+28(SB)/4, $0x07808080
+DATA decodeBC3AlphaShuffle<>+32(SB)/4, $0x08808080
+DATA decodeBC3AlphaShuffle<>+36(SB)/4, $0x09808080
+DATA decodeBC3AlphaShuffle<>+40(SB)/4, $0x0a808080
+DATA decodeBC3AlphaShuffle<>+44(SB)/4, $0x0b808080
+DATA decodeBC3AlphaShuffle<>+48(SB)/4, $0x0c808080
+DATA decodeBC3AlphaShuffle<>+52(SB)/4, $0x0d808080
+DATA decodeBC3AlphaShuffle<>+56(SB)/4, $0x0e808080
+DATA decodeBC3AlphaShuffle<>+60(SB)/4, $0x0f808080
+GLOBL decodeBC3AlphaShuffle<>(SB), RODATA|NOPTR, $64
+
 // func DecodeBC3RowAVX2(dst *byte, src *byte, n int, stride int)
 // Requires: AVX, AVX2, BMI2, CMOV
 TEXT ·DecodeBC3RowAVX2(SB), NOSPLIT, $0-32
@@ -385,6 +403,8 @@ TEXT ·DecodeBC3RowAVX2(SB), NOSPLIT, $0-32
 	VPCMPEQD     Y2, Y2, Y2
 	VPSRLD       $0x1e, Y2, Y2
 	VPBROADCASTW decodeRGBThird<>+0(SB), X3
+	VMOVDQU      decodeBC3AlphaShuffle<>+0(SB), Y4
+	VMOVDQU      decodeBC3AlphaShuffle<>+32(SB), Y5
 
 loop:
 	MOVBLZX      (CX), SI
@@ -393,57 +413,53 @@ loop:
 	LEAQ         decodeAlphaPalConsts<>+0(SB), R9
 	CMPL         SI, DI
 	CMOVQHI      R9, R8
-	VMOVD        SI, X4
-	VPBROADCASTW X4, X4
-	VMOVD        DI, X5
-	VPBROADCASTW X5, X5
-	VPMULLW      (R8), X4, X4
-	VPMULLW      16(R8), X5, X5
-	VPADDW       X5, X4, X4
-	VPADDW       32(R8), X4, X4
-	VPMULHUW     48(R8), X4, X4
-	VPACKUSWB    X4, X4, X4
-	MOVL         2(CX), SI
-	MOVWLZX      6(CX), DI
-	SHLQ         $0x20, DI
-	ORQ          DI, SI
+	VMOVD        SI, X6
+	VPBROADCASTW X6, X6
+	VMOVD        DI, X7
+	VPBROADCASTW X7, X7
+	VPMULLW      (R8), X6, X6
+	VPMULLW      16(R8), X7, X7
+	VPADDW       X7, X6, X6
+	VPADDW       32(R8), X6, X6
+	VPMULHUW     48(R8), X6, X6
+	VPACKUSWB    X6, X6, X6
+	MOVQ         (CX), SI
+	SHRQ         $0x10, SI
 	MOVQ         $0x0707070707070707, DI
 	PDEPQ        DI, SI, R8
 	SHRQ         $0x18, SI
 	PDEPQ        DI, SI, SI
-	VMOVQ        R8, X5
-	VPINSRQ      $0x01, SI, X5, X5
-	VPSHUFB      X5, X4, X4
-	VMOVD        8(CX), X5
-	VPSHUFB      decodeRGB565<>+0(SB), X5, X5
-	VPMULLW      decodeRGB565<>+16(SB), X5, X5
-	VPAND        decodeRGB565<>+32(SB), X5, X5
-	VPSRLW       $0x05, X5, X5
-	VPMULHRSW    decodeRGB565<>+48(SB), X5, X5
-	VPSHUFD      $0x4e, X5, X7
-	VPADDW       X5, X5, X6
-	VPADDW       X7, X6, X6
-	VPMULHRSW    X3, X6, X6
-	VPACKUSWB    X6, X5, X5
-	VPBROADCASTD 12(CX), Y6
-	VPSRLVD      Y0, Y6, Y7
-	VPAND        Y2, Y7, Y7
-	VPSRLVD      Y1, Y6, Y6
-	VPAND        Y2, Y6, Y6
-	VPERMD       Y5, Y7, Y7
-	VPERMD       Y5, Y6, Y6
-	VPMOVZXBD    X4, Y8
-	VPSLLD       $0x18, Y8, Y8
-	VPOR         Y8, Y7, Y7
-	VPSRLDQ      $0x08, X4, X4
-	VPMOVZXBD    X4, Y8
-	VPSLLD       $0x18, Y8, Y8
-	VPOR         Y8, Y6, Y6
-	VMOVDQU      X7, (AX)
-	VEXTRACTI128 $0x01, Y7, (AX)(BX*1)
+	VMOVQ        R8, X7
+	VPINSRQ      $0x01, SI, X7, X7
+	VPSHUFB      X7, X6, X6
+	VMOVD        8(CX), X7
+	VPSHUFB      decodeRGB565<>+0(SB), X7, X7
+	VPMULLW      decodeRGB565<>+16(SB), X7, X7
+	VPAND        decodeRGB565<>+32(SB), X7, X7
+	VPSRLW       $0x05, X7, X7
+	VPMULHRSW    decodeRGB565<>+48(SB), X7, X7
+	VPSHUFD      $0x4e, X7, X9
+	VPADDW       X7, X7, X8
+	VPADDW       X9, X8, X8
+	VPMULHRSW    X3, X8, X8
+	VPACKUSWB    X8, X7, X7
+	VPBROADCASTD 12(CX), Y8
+	VPSRLVD      Y0, Y8, Y9
+	VPAND        Y2, Y9, Y9
+	VPSRLVD      Y1, Y8, Y8
+	VPAND        Y2, Y8, Y8
+	VPERMD       Y7, Y9, Y9
+	VPERMD       Y7, Y8, Y8
+	VINSERTI128  $0x01, X6, Y6, Y10
+	VPSHUFB      Y4, Y10, Y11
+	VPOR         Y11, Y9, Y9
+	VPSHUFB      Y5, Y10, Y11
+	VPOR         Y11, Y8, Y8
+	VMOVDQU      X9, (AX)
+	VEXTRACTI128 $0x01, Y9, (AX)(BX*1)
 	LEAQ         (AX)(BX*2), SI
-	VMOVDQU      X6, (SI)
-	VEXTRACTI128 $0x01, Y6, (SI)(BX*1)
+	VMOVDQU      X8, (SI)
+	VEXTRACTI128 $0x01, Y8, (SI)(BX*1)
 	ADDQ         $0x10, CX
 	ADDQ         $0x10, AX
 	DECQ         DX

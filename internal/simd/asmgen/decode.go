@@ -279,9 +279,13 @@ func emitAlphaPaletteWords(a0, a1 GPVirtual, ac Mem) VecVirtual {
 
 // emitAlphaBytes emits BC3/BC4 alpha block decoding for the 8-byte alpha payload
 // at src+disp and returns 16 alpha samples as XMM bytes.
-// The 48-bit index field is loaded as 4+2 bytes to avoid reading past the block,
-// then PDEP spreads the 3-bit indices into bytes for VPSHUFB.
 func emitAlphaBytes(src Register, disp int, ac Mem) VecVirtual {
+	return emitAlphaBytesWithLoad(src, disp, ac, false)
+}
+
+// emitAlphaBytesWithLoad emits alpha decoding with the selected index load.
+// PDEP spreads the 3-bit indices into bytes for VPSHUFB.
+func emitAlphaBytesWithLoad(src Register, disp int, ac Mem, loadWholeBlock bool) VecVirtual {
 	a0 := GP32()
 	MOVBLZX(Mem{Base: src, Disp: disp}, a0)
 
@@ -293,12 +297,18 @@ func emitAlphaBytes(src Register, disp int, ac Mem) VecVirtual {
 	VPACKUSWB(palWords, palWords, apal)
 
 	vlo := GP64()
-	MOVL(Mem{Base: src, Disp: disp + 2}, vlo.As32())
+	if loadWholeBlock {
+		// Read exactly the alpha block and discard its two endpoint bytes.
+		MOVQ(Mem{Base: src, Disp: disp}, vlo)
+		SHRQ(Imm(16), vlo)
+	} else {
+		MOVL(Mem{Base: src, Disp: disp + 2}, vlo.As32())
 
-	vhi := GP64()
-	MOVWLZX(Mem{Base: src, Disp: disp + 6}, vhi.As32())
-	SHLQ(Imm(32), vhi)
-	ORQ(vhi, vlo)
+		vhi := GP64()
+		MOVWLZX(Mem{Base: src, Disp: disp + 6}, vhi.As32())
+		SHLQ(Imm(32), vhi)
+		ORQ(vhi, vlo)
+	}
 
 	pdepMask := GP64()
 	MOVQ(Imm(0x0707070707070707), pdepMask)
@@ -435,6 +445,13 @@ func emitStore4Rows(px0, px1 VecVirtual, dst, stride Register) {
 
 // genDecodeBC3Row emits the AVX2+BMI2 kernel decoding n interior BC3 blocks.
 func genDecodeBC3Row(c *decodeConsts, ac Mem) {
+	alphaShuffle := GLOBL("decodeBC3AlphaShuffle", RODATA|NOPTR)
+
+	for pixel := range 16 {
+		// Zero RGB bytes and select alpha from the duplicated 16-byte vector.
+		DATA(pixel*4, U32(uint32(pixel)<<24|0x00808080)) // #nosec G115 // pixel is 0..15.
+	}
+
 	TEXT("DecodeBC3RowAVX2", NOSPLIT, "func(dst *byte, src *byte, n int, stride int)")
 	Pragma("noescape")
 	Doc(
@@ -460,9 +477,15 @@ func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 	rgbThird := XMM()
 	VPBROADCASTW(c.rgbThird, rgbThird)
 
+	alphaLo := YMM()
+	VMOVDQU(alphaShuffle, alphaLo)
+
+	alphaHi := YMM()
+	VMOVDQU(alphaShuffle.Offset(32), alphaHi)
+
 	Label("loop")
 
-	alpha16 := emitAlphaBytes(src, 0, ac)
+	alpha16 := emitAlphaBytesWithLoad(src, 0, ac, true)
 
 	pal := emitBC23Palette(Mem{Base: src, Disp: 8}, c.rgb565, rgbThird)
 
@@ -483,15 +506,14 @@ func genDecodeBC3Row(c *decodeConsts, ac Mem) {
 	px1 := YMM()
 	VPERMD(pal, i1, px1)
 
+	alpha := YMM()
+	VINSERTI128(Imm(1), alpha16, alpha16.AsY(), alpha)
+
 	ad := YMM()
-	VPMOVZXBD(alpha16, ad)
-	VPSLLD(Imm(24), ad, ad)
+	VPSHUFB(alphaLo, alpha, ad)
 	VPOR(ad, px0, px0)
 
-	ahi := XMM()
-	VPSRLDQ(Imm(8), alpha16, ahi)
-	VPMOVZXBD(ahi, ad)
-	VPSLLD(Imm(24), ad, ad)
+	VPSHUFB(alphaHi, alpha, ad)
 	VPOR(ad, px1, px1)
 
 	emitStore4Rows(px0, px1, dst, stride)
