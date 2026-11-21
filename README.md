@@ -143,9 +143,8 @@ and any block the kernels do not cover
 The two paths are byte-exact -
 validated by exhaustive, randomized and fuzz equivalence tests.
 
-* AVX2 kernels need AVX2
-  (decode of BC1 needs AVX2; BC2/BC3/BC4/BC5 decode needs AVX2+BMI2).
-  Without them the pure-Go path runs.
+* BC1 and BC2 SIMD decoding requires AVX2.
+  BC3, BC4, and BC5 SIMD decoding also requires BMI2.
 * Any non-empty `BCN_PUREGO` value forces the pure-Go path at runtime;
   building with `-tags purego` excludes the assembly entirely.
 * The avo generator lives in its own build-time-only module
@@ -158,28 +157,41 @@ validated by exhaustive, randomized and fuzz equivalence tests.
 
 ## Performance
 
-Single-thread, Ryzen 9 5950X, Go 1.26, 512x512, throughput over input bytes
-(RGBA for LDR formats, RGB float16 for BC6H; higher is better):
+Benchmarks report MPix/s (millions of pixels per second).
+Each operation counts 16 pixels for a block, width × height for an image,
+or the base-level pixels for mipmap generation.
 
-| Format    | fast, MB/s | balanced, MB/s | best, MB/s | decode, MB/s |
-| --------- | ---------: | -------------: | ---------: | -----------: |
-| **BC1**   |       ~830 |            ~35 |        ~12 |         ~920 |
-| **BC2**   |       ~635 |            ~33 |        ~12 |        ~1715 |
-| **BC3**   |       ~370 |            ~31 |        ~11 |        ~1670 |
-| **BC4**   |       ~480 |            ~74 |        ~23 |        ~1530 |
-| **BC5**   |       ~255 |            ~38 |        ~12 |        ~2490 |
-| **BC6H**  |       ~150 |             ~8 |         ~2 |         ~150 |
-| **BC7**   |        ~55 |           ~0.9 |       ~0.5 |          ~66 |
+The tables show rounded medians for 512×512 images (amd64, Ryzen 9 5950X).
+BC6H uses unsigned input.
+BC7 encoding uses opaque input, and BC7 decoding uses input with alpha.
 
-Multi-thread, `Workers=auto` (`GOMAXPROCS=32`), 512x512,
-encode throughput over input bytes (higher is better):
+Single-thread (`GOMAXPROCS=1`)
 
-| Format    | fast, MB/s | balanced, MB/s | best, MB/s |
-| --------- | ---------: | -------------: | ---------: |
-| **BC1**   |     ~5,000 |           ~380 |       ~144 |
-| **BC3**   |     ~2,620 |           ~370 |       ~130 |
-| **BC6H**  |     ~1,350 |            ~90 |        ~30 |
-| **BC7**   |       ~540 |            ~13 |         ~7 |
+Format   | Fast, MPix/s | Balanced, MPix/s | Best, MPix/s | Decode, MPix/s
+-------- | -----------: | ---------------: | -----------: | -------------:
+**BC1**  |          129 |             5.84 |         2.01 |          3,010
+**BC2**  |          122 |             6.22 |         1.96 |          2,610
+**BC3**  |         82.9 |             5.71 |         2.01 |          2,220
+**BC4**  |          117 |               44 |         39.5 |          2,520
+**BC5**  |         59.6 |             20.8 |         19.8 |          2,010
+**BC4S** |         73.8 |               11 |         8.86 |          2,060
+**BC5S** |         32.7 |             4.45 |         4.44 |          1,560
+**BC6H** |         16.7 |            0.731 |        0.239 |           63.6
+**BC7**  |         12.8 |            0.216 |        0.116 |           44.6
+
+Parallel encoding with automatic workers (`GOMAXPROCS=32`)
+
+Format   | Fast, MPix/s | Balanced, MPix/s | Best, MPix/s
+-------- | -----------: | ---------------: | -----------:
+**BC1**  |        1,080 |             87.4 |         28.5
+**BC2**  |          934 |             81.5 |         27.9
+**BC3**  |          672 |             76.5 |         25.8
+**BC4**  |          897 |              406 |          402
+**BC5**  |          591 |              256 |          243
+**BC4S** |          556 |              138 |          144
+**BC5S** |          326 |               47 |           58
+**BC6H** |          183 |             12.6 |         4.03
+**BC7**  |          134 |             2.95 |         1.63
 
 Fast/Balanced/Best correspond to
 `QualityLevelFast`, `QualityLevelBalanced`, `QualityLevelBest`.  

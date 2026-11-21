@@ -23,9 +23,9 @@ BENCH_REF_SINGLE ?= bench_baseline_single.txt
 
 .PHONY: check-fast check ci
 
-check-fast: markdown-lint generate verify tidy vet align-fix lint-fix test
-check: check-fast test-386 test-race vulncheck fuzz
-ci: download tools-ci generate-check verify tidy-check vulncheck vet align lint test test-386
+check-fast: markdown-lint generate verify tidy vet align-fix lint-fix test test-pure
+check: check-fast test-386 test-386-pure test-race test-race-pure vulncheck fuzz
+ci: download tools-ci generate-check verify tidy-check vulncheck vet align lint test test-pure test-386 test-386-pure
 
 .PHONY: generate generate-check
 
@@ -67,7 +67,7 @@ test-pure:
 	$(GO) test -tags purego ./...
 
 test-386-pure:
-	$(GO) test -tags purego ./...
+	GOARCH=386 $(GO) test -tags purego ./...
 
 test-race-pure:
 	$(GO) test -tags purego -race ./...
