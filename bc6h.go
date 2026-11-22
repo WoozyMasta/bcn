@@ -9,10 +9,7 @@
 
 package bcn
 
-import (
-	"runtime"
-	"sync"
-)
+import "runtime"
 
 // DecodeBC6H decodes BC6H-compressed data into a flat []uint16 of RGB half-float pixels.
 // Layout: width*height*3 uint16 values in row-major order (R, G, B per texel).
@@ -72,36 +69,40 @@ func decodeBlocksBC6H(data []byte, width, height int, signed bool, opts *DecodeO
 
 	out := make([]uint16, halfCount)
 
-	workers := runtime.GOMAXPROCS(0)
+	procs, workers := 0, 0
 	if opts != nil && opts.Workers > 0 {
 		workers = opts.Workers
+	}
+
+	if workers == 0 {
+		procs = runtime.GOMAXPROCS(0)
+		workers = procs
 	}
 
 	if workers > totalBlocks {
 		workers = totalBlocks
 	}
 
-	if !shouldParallelizeBlocks(totalBlocks, workers) {
-		decodeRangeBC6H(data, out, width, height, bx, 0, totalBlocks, signed)
+	if shouldParallelizeBlocks(totalBlocks, workers) {
+		if procs == 0 {
+			procs = runtime.GOMAXPROCS(0)
+		}
 
-		return out, nil
+		if procs > 1 {
+			runDecodeJobs(decodeJob{
+				data:   data,
+				half:   out,
+				signed: signed,
+				width:  width,
+				height: height,
+				bx:     bx,
+			}, totalBlocks, workers, procs)
+
+			return out, nil
+		}
 	}
 
-	var wg sync.WaitGroup
-
-	wg.Add(workers)
-
-	for w := 0; w < workers; w++ {
-		start, end := splitBlockRange(totalBlocks, workers, w)
-
-		go func(s, e int) {
-			defer wg.Done()
-
-			decodeRangeBC6H(data, out, width, height, bx, s, e, signed)
-		}(start, end)
-	}
-
-	wg.Wait()
+	decodeRangeBC6H(data, out, width, height, bx, 0, totalBlocks, signed)
 
 	return out, nil
 }

@@ -6,62 +6,82 @@ package bcn
 
 import "sync"
 
-var (
-	// decodePoolsMu protects decodePools map by worker-count key.
-	decodePoolsMu sync.Mutex
-	// decodePools reuses worker pools across calls with the same worker count.
-	decodePools = map[int]*decodePool{}
-)
+// sharedDecodePool reuses workers between byte and HDR decoders.
+var sharedDecodePool decodePool
 
-// decodeJob carries a contiguous block range for parallel decoding.
+// decodeJob carries a validated decode range and its completion state.
 type decodeJob struct {
-	wg     *sync.WaitGroup
-	data   []byte
-	out    []byte
-	format Format
-	start  int
-	end    int
-	bx     int
-	width  int
-	height int
+	wg     *sync.WaitGroup // Completion of this operation's jobs.
+	data   []byte          // Source blocks.
+	out    []byte          // LDR destination pixels.
+	half   []uint16        // HDR destination pixels, or nil for LDR.
+	format Format          // LDR block format.
+	start  int             // First block in the range.
+	end    int             // One past the last block in the range.
+	bx     int             // Number of blocks per row.
+	width  int             // Image width in pixels.
+	height int             // Image height in pixels.
+	signed bool            // Use signed BC6H endpoints for HDR.
 }
 
-// decodePool keeps long-lived workers to avoid per-call goroutine churn.
+// decodePool keeps a fixed queue and grows to the highest worker count requested.
 type decodePool struct {
-	jobs chan decodeJob
+	jobs    chan decodeJob // Queue sized to P on the first parallel operation.
+	mu      sync.Mutex     // Protects pool initialization and worker growth.
+	workers int            // Number of started workers.
 }
 
-// newDecodePool starts a fixed worker set for one worker-count bucket.
-func newDecodePool(workers int) *decodePool {
-	pool := &decodePool{
-		jobs: make(chan decodeJob, workers),
-	}
-	for range workers {
-		go pool.worker()
+// runDecodeJobs partitions a validated decode and waits for all its ranges.
+//
+//nolint:gocritic // This call owns the job template. Each send copies the range for a worker.
+func runDecodeJobs(job decodeJob, total, workers, procs int) {
+	workers = min(workers, procs)
+	jobs := sharedDecodePool.grow(workers, procs)
+
+	var wg sync.WaitGroup
+
+	wg.Add(workers)
+
+	job.wg = &wg
+
+	for w := range workers {
+		job.start, job.end = splitBlockRange(total, workers, w)
+		jobs <- job
 	}
 
-	return pool
+	wg.Wait()
 }
 
-// worker decodes its assigned block range and signals completion via WaitGroup.
-func (p *decodePool) worker() {
-	for job := range p.jobs {
-		// The driver validates format before enqueueing, so this range cannot fail.
-		_ = decodeBlockRange(job.format, job.data, job.out, job.width, job.height, job.bx, job.start, job.end)
-		job.wg.Done()
+// grow starts only the additional workers needed and retains the same queue.
+func (p *decodePool) grow(workers, procs int) chan decodeJob {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.jobs == nil {
+		p.jobs = make(chan decodeJob, procs)
 	}
+
+	for p.workers < workers {
+		go decodeWorker(p.jobs)
+
+		p.workers++
+	}
+
+	return p.jobs
 }
 
-// getDecodePool returns (or creates) a reusable pool for the requested worker count.
-func getDecodePool(workers int) *decodePool {
-	decodePoolsMu.Lock()
-	defer decodePoolsMu.Unlock()
+// decodeWorker runs validated ranges and clears caller references before completion.
+func decodeWorker(jobs <-chan decodeJob) {
+	for job := range jobs {
+		if job.half != nil {
+			decodeRangeBC6H(job.data, job.half, job.width, job.height, job.bx, job.start, job.end, job.signed)
+		} else {
+			_ = decodeBlockRange(job.format, job.data, job.out, job.width, job.height, job.bx, job.start, job.end)
+		}
 
-	pool := decodePools[workers]
-	if pool == nil {
-		pool = newDecodePool(workers)
-		decodePools[workers] = pool
+		wg := job.wg
+		job = decodeJob{}
+
+		wg.Done()
 	}
-
-	return pool
 }

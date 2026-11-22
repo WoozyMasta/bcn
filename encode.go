@@ -7,7 +7,6 @@ package bcn
 import (
 	"encoding/binary"
 	"runtime"
-	"sync"
 )
 
 // decodeBlocks is a convenience wrapper that decodes with default options.
@@ -242,12 +241,14 @@ func decodeBlocksIntoSized(
 		return err
 	}
 
-	workers := runtime.GOMAXPROCS(0)
+	procs, workers := 0, 0
 	if opts != nil {
 		workers = opts.Workers
-		if workers == 0 {
-			workers = runtime.GOMAXPROCS(0)
-		}
+	}
+
+	if workers == 0 {
+		procs = runtime.GOMAXPROCS(0)
+		workers = procs
 	}
 
 	if workers > totalBlocks {
@@ -255,32 +256,22 @@ func decodeBlocksIntoSized(
 	}
 
 	if shouldParallelizeBlocks(totalBlocks, workers) {
-		// Split block-space into contiguous ranges to keep writes non-overlapping.
-		pool := getDecodePool(workers)
-
-		var wg sync.WaitGroup
-
-		wg.Add(workers)
-
-		for w := 0; w < workers; w++ {
-			start, end := splitBlockRange(totalBlocks, workers, w)
-
-			pool.jobs <- decodeJob{
-				start:  start,
-				end:    end,
-				bx:     bx,
-				width:  width,
-				height: height,
-				format: format,
-				data:   data,
-				out:    dst,
-				wg:     &wg,
-			}
+		if procs == 0 {
+			procs = runtime.GOMAXPROCS(0)
 		}
 
-		wg.Wait()
+		if procs > 1 {
+			runDecodeJobs(decodeJob{
+				data:   data,
+				out:    dst,
+				format: format,
+				width:  width,
+				height: height,
+				bx:     bx,
+			}, totalBlocks, workers, procs)
 
-		return nil
+			return nil
+		}
 	}
 
 	return decodeBlockRange(format, data, dst, width, height, bx, 0, totalBlocks)
@@ -488,9 +479,10 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 		return err
 	}
 
-	workers := options.Workers
+	procs, workers := 0, options.Workers
 	if workers == 0 {
-		workers = runtime.GOMAXPROCS(0)
+		procs = runtime.GOMAXPROCS(0)
+		workers = procs
 	}
 
 	if workers > totalBlocks {
@@ -511,33 +503,23 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 	}
 
 	if parallel {
-		// Encode worker ranges directly into preallocated output block slices.
-		pool := getEncodePool(workers)
-
-		var wg sync.WaitGroup
-
-		wg.Add(workers)
-
-		for w := 0; w < workers; w++ {
-			start, end := splitBlockRange(totalBlocks, workers, w)
-
-			pool.jobs <- encodeJob{
-				start:   start,
-				end:     end,
-				bx:      bx,
-				width:   width,
-				height:  height,
-				format:  format,
-				options: options,
-				rgba:    rgba,
-				out:     out,
-				wg:      &wg,
-			}
+		if procs == 0 {
+			procs = runtime.GOMAXPROCS(0)
 		}
 
-		wg.Wait()
+		if procs > 1 {
+			runEncodeJobs(encodeJob{
+				rgba:    rgba,
+				out:     out,
+				options: options,
+				format:  format,
+				width:   width,
+				height:  height,
+				bx:      bx,
+			}, totalBlocks, workers, procs)
 
-		return nil
+			return nil
+		}
 	}
 
 	return encodeBlockRange(format, rgba, out, width, height, bx, 0, totalBlocks, options)

@@ -7,7 +7,6 @@ package bcn
 import (
 	"math"
 	"runtime"
-	"sync"
 )
 
 // bc6hAnchorIndex2Sub holds the subset-1 anchor texel for each of the 32 BC6H partitions.
@@ -1174,7 +1173,7 @@ func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *Encode
 	dst := make([]byte, outputSize)
 
 	quality := QualityLevelBalanced
-	workers := runtime.GOMAXPROCS(0)
+	procs, workers := 0, 0
 
 	if opts != nil {
 		if opts.QualityLevel > 0 {
@@ -1186,31 +1185,36 @@ func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *Encode
 		}
 	}
 
+	if workers == 0 {
+		procs = runtime.GOMAXPROCS(0)
+		workers = procs
+	}
+
 	if workers > total {
 		workers = total
 	}
 
-	if !shouldParallelizeBlocks(total, workers) {
-		encodeRangeBC6H(src, dst, width, height, bx, 0, total, signed, quality)
+	if shouldParallelizeBlocks(total, workers) {
+		if procs == 0 {
+			procs = runtime.GOMAXPROCS(0)
+		}
 
-		return dst, nil
+		if procs > 1 {
+			runEncodeJobs(encodeJob{
+				out:     dst,
+				half:    src,
+				signed:  signed,
+				options: EncodeOptions{QualityLevel: quality},
+				width:   width,
+				height:  height,
+				bx:      bx,
+			}, total, workers, procs)
+
+			return dst, nil
+		}
 	}
 
-	var wg sync.WaitGroup
-
-	wg.Add(workers)
-
-	for w := 0; w < workers; w++ {
-		s, e := splitBlockRange(total, workers, w)
-
-		go func(s, e int) {
-			defer wg.Done()
-
-			encodeRangeBC6H(src, dst, width, height, bx, s, e, signed, quality)
-		}(s, e)
-	}
-
-	wg.Wait()
+	encodeRangeBC6H(src, dst, width, height, bx, 0, total, signed, quality)
 
 	return dst, nil
 }

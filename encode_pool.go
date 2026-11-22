@@ -6,73 +6,85 @@ package bcn
 
 import "sync"
 
-var (
-	// encodePoolsMu protects encodePools map by worker-count key.
-	encodePoolsMu sync.Mutex
-	// encodePools reuses worker pools across calls with the same worker count.
-	encodePools = map[int]*encodePool{}
-)
+// sharedEncodePool reuses workers between byte and HDR encoders.
+var sharedEncodePool encodePool
 
-// encodeJob carries a contiguous block range for parallel encoding.
+// encodeJob carries a validated encode range and its completion state.
 type encodeJob struct {
-	rgba    []byte
-	out     []byte
-	wg      *sync.WaitGroup
-	options EncodeOptions
-	format  Format
-	start   int
-	end     int
-	bx      int
-	width   int
-	height  int
+	wg      *sync.WaitGroup // Completion of this operation's jobs.
+	rgba    []byte          // LDR source pixels.
+	out     []byte          // Destination blocks.
+	half    []uint16        // HDR source pixels, or nil for LDR.
+	options EncodeOptions   // Resolved LDR options or HDR encode quality.
+	format  Format          // LDR block format.
+	start   int             // First block in the range.
+	end     int             // One past the last block in the range.
+	bx      int             // Number of blocks per row.
+	width   int             // Image width in pixels.
+	height  int             // Image height in pixels.
+	signed  bool            // Use signed BC6H endpoints for HDR.
 }
 
-// encodePool keeps long-lived workers to avoid per-call goroutine churn.
+// encodePool keeps a fixed queue and grows to the highest worker count requested.
 type encodePool struct {
-	jobs chan encodeJob
+	jobs    chan encodeJob // Queue sized to P on the first parallel operation.
+	mu      sync.Mutex     // Protects pool initialization and worker growth.
+	workers int            // Number of started workers.
 }
 
-// newEncodePool starts a fixed worker set for one worker-count bucket.
-func newEncodePool(workers int) *encodePool {
-	pool := &encodePool{
-		jobs: make(chan encodeJob, workers),
-	}
-	for range workers {
-		go pool.worker()
+// runEncodeJobs partitions a validated encode and waits for all its ranges.
+//
+//nolint:gocritic // This call owns the job template. Each send copies the range for a worker.
+func runEncodeJobs(job encodeJob, total, workers, procs int) {
+	workers = min(workers, procs)
+	jobs := sharedEncodePool.grow(workers, procs)
+
+	var wg sync.WaitGroup
+
+	wg.Add(workers)
+
+	job.wg = &wg
+
+	for w := range workers {
+		job.start, job.end = splitBlockRange(total, workers, w)
+		jobs <- job
 	}
 
-	return pool
+	wg.Wait()
 }
 
-// worker encodes its assigned block range and signals completion via WaitGroup.
-func (p *encodePool) worker() {
-	for job := range p.jobs {
-		// The driver validates format before enqueueing, so this range cannot fail.
-		_ = encodeBlockRange(
-			job.format,
-			job.rgba,
-			job.out,
-			job.width,
-			job.height,
-			job.bx,
-			job.start,
-			job.end,
-			job.options,
-		)
-		job.wg.Done()
+// grow starts only the additional workers needed and retains the same queue.
+func (p *encodePool) grow(workers, procs int) chan encodeJob {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.jobs == nil {
+		p.jobs = make(chan encodeJob, procs)
 	}
+
+	for p.workers < workers {
+		go encodeWorker(p.jobs)
+
+		p.workers++
+	}
+
+	return p.jobs
 }
 
-// getEncodePool returns (or creates) a reusable pool for the requested worker count.
-func getEncodePool(workers int) *encodePool {
-	encodePoolsMu.Lock()
-	defer encodePoolsMu.Unlock()
+// encodeWorker runs validated ranges and clears caller references before completion.
+func encodeWorker(jobs <-chan encodeJob) {
+	for job := range jobs {
+		if job.half != nil {
+			encodeRangeBC6H(job.half, job.out, job.width, job.height, job.bx,
+				job.start, job.end, job.signed, job.options.QualityLevel)
+		} else {
+			_ = encodeBlockRange(job.format, job.rgba, job.out, job.width, job.height,
+				job.bx, job.start, job.end, job.options)
+		}
 
-	pool := encodePools[workers]
-	if pool == nil {
-		pool = newEncodePool(workers)
-		encodePools[workers] = pool
+		wg := job.wg
+		job = encodeJob{}
+
+		wg.Done()
 	}
-
-	return pool
 }
