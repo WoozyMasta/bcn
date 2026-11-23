@@ -4,10 +4,7 @@
 
 package bcn
 
-import (
-	"encoding/binary"
-	"runtime"
-)
+import "encoding/binary"
 
 // decodeBlocks is a convenience wrapper that decodes with default options.
 func decodeBlocks(data []byte, width, height int, format Format) ([]byte, error) {
@@ -241,37 +238,28 @@ func decodeBlocksIntoSized(
 		return err
 	}
 
-	procs, workers := 0, 0
+	requested := 0
 	if opts != nil {
-		workers = opts.Workers
+		requested = opts.Workers
 	}
 
-	if workers == 0 {
-		procs = runtime.GOMAXPROCS(0)
-		workers = procs
+	grain := cheapDecodeBlockGrain
+	if format == FormatBC7 {
+		grain = blockGrain
 	}
 
-	if workers > totalBlocks {
-		workers = totalBlocks
-	}
+	workers, procs := blockWorkers(totalBlocks, requested, grain, 0)
+	if workers > 1 {
+		runDecodeJobs(decodeJob{
+			data:   data,
+			out:    dst,
+			format: format,
+			width:  width,
+			height: height,
+			bx:     bx,
+		}, totalBlocks, workers, procs)
 
-	if shouldParallelizeBlocks(totalBlocks, workers) {
-		if procs == 0 {
-			procs = runtime.GOMAXPROCS(0)
-		}
-
-		if procs > 1 {
-			runDecodeJobs(decodeJob{
-				data:   data,
-				out:    dst,
-				format: format,
-				width:  width,
-				height: height,
-				bx:     bx,
-			}, totalBlocks, workers, procs)
-
-			return nil
-		}
+		return nil
 	}
 
 	return decodeBlockRange(format, data, dst, width, height, bx, 0, totalBlocks)
@@ -479,47 +467,32 @@ func encodeBlocksInto(dst, rgba []byte, width, height int, format Format, opts *
 		return err
 	}
 
-	procs, workers := 0, options.Workers
-	if workers == 0 {
-		procs = runtime.GOMAXPROCS(0)
-		workers = procs
+	grain, autoLimit := blockGrain, 0
+
+	search := format == FormatBC7 && options.qualitySettings.bc7Partitions > 0
+	if search {
+		grain, autoLimit = searchBlockGrain, searchAutoLimit
 	}
 
-	if workers > totalBlocks {
-		workers = totalBlocks
-	}
-
-	// Reuse one fallback pool when an expensive BC7 encode has too few blocks per requested worker.
-	const bc7FallbackWorkers = 16
-
-	parallel := shouldParallelizeBlocks(totalBlocks, workers)
-	if !parallel &&
-		format == FormatBC7 &&
-		options.QualityLevel >= 4 &&
-		workers > bc7FallbackWorkers &&
-		shouldParallelizeBlocks(totalBlocks, bc7FallbackWorkers) {
-		workers = bc7FallbackWorkers
-		parallel = true
-	}
-
-	if parallel {
-		if procs == 0 {
-			procs = runtime.GOMAXPROCS(0)
+	workers, procs := blockWorkers(totalBlocks, options.Workers, grain, autoLimit)
+	if workers > 1 {
+		job := encodeJob{
+			rgba:    rgba,
+			out:     out,
+			options: options,
+			format:  format,
+			width:   width,
+			height:  height,
+			bx:      bx,
 		}
 
-		if procs > 1 {
-			runEncodeJobs(encodeJob{
-				rgba:    rgba,
-				out:     out,
-				options: options,
-				format:  format,
-				width:   width,
-				height:  height,
-				bx:      bx,
-			}, totalBlocks, workers, procs)
-
-			return nil
+		if search {
+			runEncodeLanes(&job, totalBlocks, workers, procs)
+		} else {
+			runEncodeJobs(job, totalBlocks, workers, procs)
 		}
+
+		return nil
 	}
 
 	return encodeBlockRange(format, rgba, out, width, height, bx, 0, totalBlocks, options)

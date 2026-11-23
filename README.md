@@ -194,9 +194,13 @@ Format   | Fast, MPix/s | Balanced, MPix/s | Best, MPix/s
 **BC7**  |          134 |             2.95 |         1.63
 
 Fast/Balanced/Best correspond to
-`QualityLevelFast`, `QualityLevelBalanced`, `QualityLevelBest`.  
-For batch/many small files,
-parallelize across images in your own code and keep `Workers=1`;
-see `EncodeOptions.Workers`.
+`QualityLevelFast`, `QualityLevelBalanced`, `QualityLevelBest`.
+
+`Workers` is an upper bound on parallelism within one encode or decode.
+Values at or below zero select workers automatically.
+`Workers=1` runs synchronously.
+The library limits the count by `GOMAXPROCS` and the amount of work.
+For batches of small textures, use `Workers=1`
+and limit how many files the application processes concurrently.
 
 [avo]: https://github.com/mmcloughlin/avo

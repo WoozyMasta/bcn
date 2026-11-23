@@ -20,6 +20,13 @@ var (
 	linearToSRGB [4096]uint8
 )
 
+// mipRows holds the source, destination, and completion state for one mip level.
+type mipRows struct {
+	src *image.NRGBA   // Read-only previous level.
+	dst *image.NRGBA   // Disjoint writable rows of the next level.
+	wg  sync.WaitGroup // Completion of all row ranges.
+}
+
 // GenerateMipmaps builds a full mip chain from the input image.
 //
 // If useSRGB is true, RGB is averaged in linear space and converted back to sRGB.
@@ -34,32 +41,7 @@ func GenerateMipmaps(img image.Image, useSRGB bool) []*image.NRGBA {
 // If useSRGB is true, RGB is averaged in linear space and converted back to sRGB.
 // img must be non-nil, have positive representable bounds, and valid pixel storage.
 func GenerateMipmapsN(img image.Image, maxMipmaps int, useSRGB bool) []*image.NRGBA {
-	base := toNRGBA(img)
-	w := base.Rect.Dx()
-	h := base.Rect.Dy()
-	mipCount := fullMipCount(w, h)
-
-	if maxMipmaps > 0 && maxMipmaps < mipCount {
-		mipCount = maxMipmaps
-	}
-
-	mips := make([]*image.NRGBA, 1, mipCount)
-	mips[0] = base
-
-	for len(mips) < mipCount {
-		if w > 1 {
-			w >>= 1
-		}
-
-		if h > 1 {
-			h >>= 1
-		}
-
-		base = downscaleNRGBAInto(nil, base, w, h, useSRGB)
-		mips = append(mips, base)
-	}
-
-	return mips
+	return generateMipmaps(img, maxMipmaps, useSRGB, 1, 1)
 }
 
 // GenerateMipmapsInto builds a mip chain reusing the buffers in dst across calls.
@@ -112,6 +94,75 @@ func GenerateMipmapsInto(dst []*image.NRGBA, img image.Image, maxMipmaps int, us
 	}
 
 	return out
+}
+
+// generateMipmaps optionally parallelizes large sRGB levels for container encoders.
+func generateMipmaps(img image.Image, maxMipmaps int, useSRGB bool, workers, procs int) []*image.NRGBA {
+	base := toNRGBA(img)
+	w := base.Rect.Dx()
+	h := base.Rect.Dy()
+	mipCount := fullMipCount(w, h)
+
+	if maxMipmaps > 0 && maxMipmaps < mipCount {
+		mipCount = maxMipmaps
+	}
+
+	mips := make([]*image.NRGBA, 1, mipCount)
+	mips[0] = base
+
+	for len(mips) < mipCount {
+		if w > 1 {
+			w >>= 1
+		}
+
+		if h > 1 {
+			h >>= 1
+		}
+
+		base = downscaleMipLevel(base, w, h, useSRGB, workers, procs)
+		mips = append(mips, base)
+	}
+
+	return mips
+}
+
+// downscaleMipLevel keeps small levels and linear filtering on the direct path.
+func downscaleMipLevel(src *image.NRGBA, width, height int, useSRGB bool, requested, procs int) *image.NRGBA {
+	const pixelsPerWorker = 16384
+
+	if useSRGB && procs > 1 {
+		grain := 1 + (pixelsPerWorker-1)/width
+
+		workers := selectBlockWorkers(height, requested, procs, grain, 0)
+		if workers > 1 {
+			return downscaleSRGBParallel(src, width, height, workers, procs)
+		}
+	}
+
+	return downscaleNRGBAInto(nil, src, width, height, useSRGB)
+}
+
+// downscaleSRGBParallel writes each row range directly into the next level.
+func downscaleSRGBParallel(src *image.NRGBA, width, height, workers, procs int) *image.NRGBA {
+	initGamma()
+
+	level := &mipRows{
+		src: src,
+		dst: image.NewNRGBA(image.Rect(0, 0, width, height)),
+	}
+
+	level.wg.Add(workers)
+
+	jobs := sharedEncodePool.grow(workers, procs)
+
+	for w := range workers {
+		start, end := splitBlockRange(height, workers, w)
+		jobs <- encodeJob{mips: level, wg: &level.wg, start: start, end: end}
+	}
+
+	level.wg.Wait()
+
+	return level.dst
 }
 
 // fullMipCount returns the number of levels in the complete floor-halved chain.
@@ -179,14 +230,22 @@ func downscaleNRGBAInto(dst, src *image.NRGBA, dstW, dstH int, useSRGB bool) *im
 		dst = image.NewNRGBA(image.Rect(0, 0, dstW, dstH))
 	}
 
-	srcW := src.Rect.Dx()
-	srcH := src.Rect.Dy()
-
 	if useSRGB {
 		initGamma()
 	}
 
-	for y := range dstH {
+	downscaleNRGBARows(dst, src, 0, dstH, useSRGB)
+
+	return dst
+}
+
+// downscaleNRGBARows writes the half-open range of destination rows.
+func downscaleNRGBARows(dst, src *image.NRGBA, start, end int, useSRGB bool) {
+	srcW := src.Rect.Dx()
+	srcH := src.Rect.Dy()
+	dstW := dst.Rect.Dx()
+
+	for y := start; y < end; y++ {
 		sy0 := y * 2
 		sy1 := sy0 + 1
 
@@ -233,8 +292,6 @@ func downscaleNRGBAInto(dst, src *image.NRGBA, dstW, dstH int, useSRGB bool) *im
 			dst.Pix[o+3] = avg4U8(src.Pix[i00+3], src.Pix[i10+3], src.Pix[i01+3], src.Pix[i11+3])
 		}
 	}
-
-	return dst
 }
 
 // avg4U8 returns the nearest-rounded average of four 8-bit channel values.

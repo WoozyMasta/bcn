@@ -13,16 +13,22 @@ import (
 
 // TestBlockPoolsConcurrentParity exercises mixed formats, worker limits, and pool growth.
 func TestBlockPoolsConcurrentParity(t *testing.T) {
-	const width, height = 127, 125 // 1024 blocks, enough for four workers.
+	const (
+		width, height = 127, 125 // 1024 blocks, enough for four workers.
+		ldrSize       = 512      // Enough blocks for four fast decode workers.
+	)
 
 	oldProcs := runtime.GOMAXPROCS(2)
 
 	t.Cleanup(func() { runtime.GOMAXPROCS(oldProcs) })
 
-	rgba := benchmarkRGBAOpaque(width, height)
+	rgba := benchmarkRGBAOpaque(ldrSize, ldrSize)
+	mixed := benchmarkRGBAOpaque(width, height)
+	clear(mixed[:len(mixed)/4*3])
+
 	half := benchmarkHDR(width, height)
 	half[0] = 0xbc00
-	formats := []Format{FormatBC1, FormatBC6HU, FormatBC6HS}
+	formats := []Format{FormatBC1, FormatBC6HU, FormatBC6HS, FormatBC7}
 
 	type result struct {
 		blocks []byte
@@ -31,13 +37,21 @@ func TestBlockPoolsConcurrentParity(t *testing.T) {
 	}
 
 	roundTrip := func(format Format, enc *EncodeOptions, dec *DecodeOptions) (result, error) {
-		if format == FormatBC1 {
-			blocks, err := EncodeBC1WithOptions(rgba, width, height, enc)
+		if format == FormatBC1 || format == FormatBC7 {
+			src, w, h := rgba, ldrSize, ldrSize
+			options := *enc
+
+			if format == FormatBC7 {
+				src, w, h = mixed, width, height
+				options.QualityLevel = QualityLevelBalanced
+			}
+
+			blocks, err := encodeBlocksWithOptions(src, w, h, format, &options)
 			if err != nil {
 				return result{}, err
 			}
 
-			pixels, err := DecodeBC1WithOptions(blocks, width, height, dec)
+			pixels, err := decodeBlocksWithOptions(blocks, w, h, format, dec)
 
 			return result{blocks: blocks, pixels: pixels}, err
 		}

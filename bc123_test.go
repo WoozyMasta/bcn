@@ -10,6 +10,8 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"runtime"
+	"slices"
 	"testing"
 )
 
@@ -279,6 +281,55 @@ func TestDDSCubemapMipmaps(t *testing.T) {
 
 	if len(read.Faces[0].Mipmaps) != len(ds.Faces[0].Mipmaps) {
 		t.Fatalf("mipmap count mismatch")
+	}
+}
+
+// TestDDSParallelMipmapsParity checks parallel row filtering and BC7 tail order.
+func TestDDSParallelMipmapsParity(t *testing.T) {
+	oldProcs := runtime.GOMAXPROCS(4)
+
+	t.Cleanup(func() { runtime.GOMAXPROCS(oldProcs) })
+
+	tests := []struct {
+		name        string
+		format      Format
+		size, faces int
+		quality     int
+		srgb        bool
+	}{
+		{name: "sRGB rows", format: FormatBC1, size: 513, faces: 1, quality: QualityLevelFast, srgb: true},
+		{name: "BC7 cube tail", format: FormatBC7, size: 129, faces: 6, quality: QualityLevelBalanced},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			images := make([]image.Image, tt.faces)
+			for i := range images {
+				img := testMipImage(tt.size, tt.size)
+				img.Pix[0] += byte(i) // #nosec G115 // A cubemap has six faces.
+				images[i] = img
+			}
+
+			opts := EncodeOptions{GenerateMipmaps: true, UseSRGB: tt.srgb, QualityLevel: tt.quality, Workers: 1}
+
+			serial, err := EncodeDDSWithOptions(images, tt.format, &opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			opts.Workers = 0
+
+			parallel, err := EncodeDDSWithOptions(images, tt.format, &opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !slices.EqualFunc(serial.Faces, parallel.Faces, func(a, b Face) bool {
+				return slices.EqualFunc(a.Mipmaps, b.Mipmaps, bytes.Equal)
+			}) {
+				t.Fatal("parallel container output differs from serial output")
+			}
+		})
 	}
 }
 

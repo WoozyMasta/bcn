@@ -71,8 +71,9 @@ type EncodeOptions struct {
 	// and a least-squares endpoint refit (see RefinementOptions.LSQIters).
 	// The refit trades some encode speed for higher quality.
 	QualityLevel int
-	// Workers controls parallel block encoding. 0 = auto (GOMAXPROCS), 1 = disable parallelism,
-	// N > 1 = use at most N workers. Defaults to 0.
+	// Workers limits internal parallelism. Values <= 0 select workers automatically.
+	// 1 runs synchronously. Values > 1 cap the worker count, which is also limited
+	// by GOMAXPROCS and the amount of work.
 	Workers int
 	// GenerateMipmaps enables mipmap generation from the input image.
 	GenerateMipmaps bool
@@ -84,8 +85,9 @@ type EncodeOptions struct {
 
 // DecodeOptions configures block decoding.
 type DecodeOptions struct {
-	// Workers controls parallel block decoding. 0 = auto (GOMAXPROCS), 1 = disable parallelism,
-	// N > 1 = use N workers. Defaults to 0 (auto) when options are omitted.
+	// Workers limits internal parallelism. Values <= 0 select workers automatically.
+	// 1 runs synchronously. Values > 1 cap the worker count, which is also limited
+	// by GOMAXPROCS and the amount of work.
 	Workers int
 }
 

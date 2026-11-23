@@ -163,11 +163,6 @@ func checkedAlignedRowBytes(width, bytesPerPixel, alignment int) (tight, aligned
 	return tight, aligned, nil
 }
 
-// shouldParallelizeBlocks decides whether each worker has enough blocks to justify dispatch.
-func shouldParallelizeBlocks(total, workers int) bool {
-	return workers > 1 && workers <= total && total/workers >= 256
-}
-
 // splitBlockRange partitions total blocks into balanced, contiguous worker ranges.
 func splitBlockRange(total, workers, worker int) (start, end int) {
 	quotient := total / workers

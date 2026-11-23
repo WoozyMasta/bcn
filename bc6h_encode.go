@@ -6,7 +6,6 @@ package bcn
 
 import (
 	"math"
-	"runtime"
 )
 
 // bc6hAnchorIndex2Sub holds the subset-1 anchor texel for each of the 32 BC6H partitions.
@@ -1173,45 +1172,34 @@ func encodeBlocksBC6H(src []uint16, width, height int, signed bool, opts *Encode
 	dst := make([]byte, outputSize)
 
 	quality := QualityLevelBalanced
-	procs, workers := 0, 0
+	requested := 0
 
 	if opts != nil {
 		if opts.QualityLevel > 0 {
 			quality = opts.QualityLevel
 		}
 
-		if opts.Workers > 0 {
-			workers = opts.Workers
-		}
+		requested = opts.Workers
 	}
 
-	if workers == 0 {
-		procs = runtime.GOMAXPROCS(0)
-		workers = procs
+	grain, autoLimit := blockGrain, 0
+	if quality >= 2 {
+		grain, autoLimit = searchBlockGrain, searchAutoLimit
 	}
 
-	if workers > total {
-		workers = total
-	}
+	workers, procs := blockWorkers(total, requested, grain, autoLimit)
+	if workers > 1 {
+		runEncodeJobs(encodeJob{
+			out:     dst,
+			half:    src,
+			signed:  signed,
+			options: EncodeOptions{QualityLevel: quality},
+			width:   width,
+			height:  height,
+			bx:      bx,
+		}, total, workers, procs)
 
-	if shouldParallelizeBlocks(total, workers) {
-		if procs == 0 {
-			procs = runtime.GOMAXPROCS(0)
-		}
-
-		if procs > 1 {
-			runEncodeJobs(encodeJob{
-				out:     dst,
-				half:    src,
-				signed:  signed,
-				options: EncodeOptions{QualityLevel: quality},
-				width:   width,
-				height:  height,
-				bx:      bx,
-			}, total, workers, procs)
-
-			return dst, nil
-		}
+		return dst, nil
 	}
 
 	encodeRangeBC6H(src, dst, width, height, bx, 0, total, signed, quality)

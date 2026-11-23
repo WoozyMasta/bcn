@@ -50,6 +50,10 @@ and this project adheres to [Semantic Versioning][].
 * Use the same RGB weights for BC2 color endpoint fitting and index selection.
 * Fix BC2 and BC3 color indices when PCA returns equal or reversed endpoints.
 * Speed up BC1–BC3 SIMD decoding. BC2 now uses SIMD with AVX2 alone.
+* Select encode and decode workers based on image size and available processors.
+  Negative `Workers` values use automatic selection, as zero does.
+* Speed up BC7 encoding for textures with uneven block costs,
+  large sRGB mipmap generation in containers, and BC7 cubemap encoding.
 * Convert premultiplied images to straight alpha
   before encoding or generating mipmaps.
 * Encode tightly packed NRGBA images

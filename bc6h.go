@@ -9,8 +9,6 @@
 
 package bcn
 
-import "runtime"
-
 // DecodeBC6H decodes BC6H-compressed data into a flat []uint16 of RGB half-float pixels.
 // Layout: width*height*3 uint16 values in row-major order (R, G, B per texel).
 // signed selects BC6H_SF16 (true) or BC6H_UF16 (false).
@@ -69,37 +67,23 @@ func decodeBlocksBC6H(data []byte, width, height int, signed bool, opts *DecodeO
 
 	out := make([]uint16, halfCount)
 
-	procs, workers := 0, 0
-	if opts != nil && opts.Workers > 0 {
-		workers = opts.Workers
+	requested := 0
+	if opts != nil {
+		requested = opts.Workers
 	}
 
-	if workers == 0 {
-		procs = runtime.GOMAXPROCS(0)
-		workers = procs
-	}
+	workers, procs := blockWorkers(totalBlocks, requested, blockGrain, 0)
+	if workers > 1 {
+		runDecodeJobs(decodeJob{
+			data:   data,
+			half:   out,
+			signed: signed,
+			width:  width,
+			height: height,
+			bx:     bx,
+		}, totalBlocks, workers, procs)
 
-	if workers > totalBlocks {
-		workers = totalBlocks
-	}
-
-	if shouldParallelizeBlocks(totalBlocks, workers) {
-		if procs == 0 {
-			procs = runtime.GOMAXPROCS(0)
-		}
-
-		if procs > 1 {
-			runDecodeJobs(decodeJob{
-				data:   data,
-				half:   out,
-				signed: signed,
-				width:  width,
-				height: height,
-				bx:     bx,
-			}, totalBlocks, workers, procs)
-
-			return out, nil
-		}
+		return out, nil
 	}
 
 	decodeRangeBC6H(data, out, width, height, bx, 0, totalBlocks, signed)

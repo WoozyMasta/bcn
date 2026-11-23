@@ -223,8 +223,8 @@ func TestRawDecodeAllowsTrailingData(t *testing.T) {
 // TestBlockRangePartitioningAvoidsProductOverflow covers extreme totals and worker counts.
 func TestBlockRangePartitioningAvoidsProductOverflow(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
-	if shouldParallelizeBlocks(maxInt, maxInt) {
-		t.Fatal("shouldParallelizeBlocks accepted a worker count below its per-worker threshold")
+	if got := selectBlockWorkers(maxInt, maxInt, maxInt, blockGrain, 0); got != maxInt/blockGrain {
+		t.Fatalf("selectBlockWorkers at MaxInt = %d, want %d", got, maxInt/blockGrain)
 	}
 
 	start, end := splitBlockRange(maxInt, 3, 2)
@@ -235,6 +235,33 @@ func TestBlockRangePartitioningAvoidsProductOverflow(t *testing.T) {
 	start, end = splitBlockRange(maxInt, maxInt, maxInt-1)
 	if start != maxInt-1 || end != maxInt {
 		t.Fatalf("splitBlockRange(MaxInt, MaxInt, MaxInt-1) = [%d, %d), want [%d, %d)", start, end, maxInt-1, maxInt)
+	}
+}
+
+// TestSelectBlockWorkers checks work bounds, auto selection, and explicit limits.
+func TestSelectBlockWorkers(t *testing.T) {
+	tests := []struct {
+		name                                string
+		total, requested, procs, auto, want int
+	}{
+		{name: "below two ranges", total: 511, procs: 8, want: 1},
+		{name: "at two ranges", total: 512, procs: 8, want: 2},
+		{name: "above threshold", total: 769, procs: 8, want: 3},
+		{name: "one processor", total: 4096, requested: 8, procs: 1, want: 1},
+		{name: "direct", total: 4096, requested: 1, procs: 8, want: 1},
+		{name: "negative uses auto", total: 4096, requested: -2, procs: 8, auto: 4, want: 4},
+		{name: "auto caps at processors", total: 4096, procs: 3, auto: 4, want: 3},
+		{name: "explicit ignores auto cap", total: 4096, requested: 10, procs: 6, auto: 4, want: 6},
+		{name: "explicit caps at work", total: 256, requested: 512, procs: 16, want: 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := selectBlockWorkers(tt.total, tt.requested, tt.procs, blockGrain, tt.auto)
+			if got != tt.want {
+				t.Fatalf("workers = %d, want %d", got, tt.want)
+			}
+		})
 	}
 }
 
