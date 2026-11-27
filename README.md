@@ -33,7 +33,8 @@ Their NRGBA input and output map `0..255` to `-1..1`.
 > For large images or one‑by‑one encoding, use internal parallelism (default).  
 > For batch/many small files, parallelize across images in your own code
 > and keep `Workers=1` here.  
-> `Workers=0` uses `GOMAXPROCS` (Go scheduler's CPU limit).
+> `Workers=0` selects the worker count based on the workload,
+> up to `GOMAXPROCS`.
 
 ## Usage
 

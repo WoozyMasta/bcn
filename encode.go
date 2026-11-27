@@ -4,7 +4,11 @@
 
 package bcn
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+
+	"github.com/woozymasta/bcn/internal/simd"
+)
 
 // decodeBlocks is a convenience wrapper that decodes with default options.
 func decodeBlocks(data []byte, width, height int, format Format) ([]byte, error) {
@@ -243,9 +247,20 @@ func decodeBlocksIntoSized(
 		requested = opts.Workers
 	}
 
-	grain := cheapDecodeBlockGrain
-	if format == FormatBC7 {
-		grain = blockGrain
+	grain := blockGrain
+
+	if width%4 == 0 && height%4 == 0 {
+		switch format {
+		case FormatBC1, FormatBC2:
+			if simd.HasAVX2 {
+				grain = cheapDecodeBlockGrain
+			}
+
+		case FormatBC3, FormatBC4, FormatBC4S, FormatBC5, FormatBC5S:
+			if simd.HasAVX2BMI2 {
+				grain = cheapDecodeBlockGrain
+			}
+		}
 	}
 
 	workers, procs := blockWorkers(totalBlocks, requested, grain, 0)
