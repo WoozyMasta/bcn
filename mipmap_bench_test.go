@@ -5,7 +5,6 @@
 package bcn
 
 import (
-	"fmt"
 	"image"
 	"testing"
 )
@@ -13,50 +12,30 @@ import (
 // benchSinkMips retains generated mip chains so benchmark work remains observable.
 var benchSinkMips []*image.NRGBA
 
-// BenchmarkGenerateMipmapsFull1024NRGBA benchmarks a full 1024x1024 NRGBA mip chain.
-func BenchmarkGenerateMipmapsFull1024NRGBA(b *testing.B) {
-	img := benchmarkMipNRGBA(1024, 1024)
+// BenchmarkGenerateMipmapsFull2048NRGBA measures a full mip chain with both filters.
+func BenchmarkGenerateMipmapsFull2048NRGBA(b *testing.B) {
+	const size = 2048
 
-	b.ReportAllocs()
-	b.ResetTimer()
+	img := benchmarkMipNRGBA(size, size)
 
-	for i := 0; i < b.N; i++ {
-		benchSinkMips = GenerateMipmaps(img, false)
-	}
-
-	reportMPixPerSecond(b, img.Rect.Dx()*img.Rect.Dy())
-}
-
-// BenchmarkGenerateMipmapsLimited1024NRGBA benchmarks a limited 1024x1024 mip chain.
-func BenchmarkGenerateMipmapsLimited1024NRGBA(b *testing.B) {
-	img := benchmarkMipNRGBA(1024, 1024)
-
-	for _, maxMipmaps := range []int{1, 4} {
-		b.Run(fmt.Sprintf("max%d", maxMipmaps), func(b *testing.B) {
+	for _, filter := range []struct {
+		name string
+		srgb bool
+	}{
+		{name: "Linear"},
+		{name: "sRGB", srgb: true},
+	} {
+		b.Run(filter.name, func(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 
-			for i := 0; i < b.N; i++ {
-				benchSinkMips = GenerateMipmapsN(img, maxMipmaps, false)
+			for range b.N {
+				benchSinkMips = GenerateMipmaps(img, filter.srgb)
 			}
 
-			reportMPixPerSecond(b, img.Rect.Dx()*img.Rect.Dy())
+			reportMPixPerSecond(b, size*size)
 		})
 	}
-}
-
-// BenchmarkGenerateMipmapsOddNRGBA benchmarks mip generation for odd NRGBA dimensions.
-func BenchmarkGenerateMipmapsOddNRGBA(b *testing.B) {
-	img := benchmarkMipNRGBA(1023, 777)
-
-	b.ReportAllocs()
-	b.ResetTimer()
-
-	for i := 0; i < b.N; i++ {
-		benchSinkMips = GenerateMipmaps(img, false)
-	}
-
-	reportMPixPerSecond(b, img.Rect.Dx()*img.Rect.Dy())
 }
 
 // benchmarkMipNRGBA builds a deterministic NRGBA image for mip benchmarks.

@@ -5,19 +5,18 @@ RUMDL           ?= rumdl
 VULNCHECK       ?= govulncheck
 VULNCHECK_SOFT  ?= 0
 BENCHSTAT       ?= benchstat
-BENCH_COUNT     ?= 6
-BENCH_REF       ?= bench_baseline.txt
 FUZZ_TIME       ?= 20s
 ASMGEN_GO       = GOWORK=off $(GO) -C $(ASMGEN_REF)
 ASMGEN_REF      ?= ./internal/simd/asmgen
+
+BENCH_REF_MULTI  ?= bench_baseline_multi.txt
+BENCH_REF_SINGLE ?= bench_baseline_single.txt
+BENCH_FLAGS      = -run=^$$ -bench '^Benchmark' -benchtime=1s -benchmem -count=6
 
 BCDEC_REV    := 93628fe5627102fe5187b7eeb99122dec6612c36
 BCDEC_URL    := https://raw.githubusercontent.com/iOrange/bcdec/$(BCDEC_REV)/bcdec.h
 BCDEC_SHA256 := f54dcae4a2f5dc3008f66814fb57653134a568cdce461c1b4bb3dfc7d6061204
 BCDEC_HEADER := testdata/gen/bcdec.h
-
-BENCH_REF_MULTI  ?= bench_baseline_multi.txt
-BENCH_REF_SINGLE ?= bench_baseline_single.txt
 
 .NOTPARALLEL:
 
@@ -80,7 +79,7 @@ bench: bench-multi bench-single
 
 bench-multi:
 	@tmp=$$(mktemp); \
-	BCN_BENCH_LARGE=1 $(GO) test ./... -run=^$$ -bench 'Benchmark' -benchmem -count=$(BENCH_COUNT) | tee "$$tmp"; \
+	BCN_BENCH_LARGE=1 $(GO) test . $(BENCH_FLAGS) | tee "$$tmp"; \
 	if [ -f "$(BENCH_REF_MULTI)" ]; then \
 		$(BENCHSTAT) "$(BENCH_REF_MULTI)" "$$tmp"; \
 	else \
@@ -90,7 +89,7 @@ bench-multi:
 
 bench-single:
 	@tmp=$$(mktemp); \
-	GOMAXPROCS=1 $(GO) test ./... -run=^$$ -bench 'Benchmark' -benchmem -count=$(BENCH_COUNT) | tee "$$tmp"; \
+	BCN_BENCH_LARGE= GOMAXPROCS=1 $(GO) test . $(BENCH_FLAGS) | tee "$$tmp"; \
 	if [ -f "$(BENCH_REF_SINGLE)" ]; then \
 		$(BENCHSTAT) "$(BENCH_REF_SINGLE)" "$$tmp"; \
 	else \
@@ -101,10 +100,10 @@ bench-single:
 bench-fast: bench-multi-fast bench-single-fast
 
 bench-multi-fast:
-	BCN_BENCH_LARGE=1 $(GO) test ./... -run=^$$ -bench 'Benchmark' -benchmem
+	BCN_BENCH_LARGE=1 $(GO) test . $(BENCH_FLAGS)
 
 bench-single-fast:
-	GOMAXPROCS=1 $(GO) test ./... -run=^$$ -bench 'Benchmark' -benchmem
+	BCN_BENCH_LARGE= GOMAXPROCS=1 $(GO) test . $(BENCH_FLAGS)
 
 bench-reset: bench-multi-reset bench-single-reset
 

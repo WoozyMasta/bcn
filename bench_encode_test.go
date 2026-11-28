@@ -10,62 +10,16 @@ import (
 	"testing"
 )
 
-var (
-	// benchSinkBytes retains encoded image data so benchmark work remains observable.
-	benchSinkBytes []byte
-	// benchSink8 retains encoded 8-byte blocks so benchmark work remains observable.
-	benchSink8 [8]byte
-	// benchSink16 retains encoded 16-byte blocks so benchmark work remains observable.
-	benchSink16 [16]byte
-)
-
-// BenchmarkEncodeBlockBC1 benchmarks BC1 block encoding at selected quality levels.
-func BenchmarkEncodeBlockBC1(b *testing.B) {
-	block := benchmarkBlockOpaque()
-
-	for _, level := range benchmarkQualityLevels() {
-		b.Run(qualityName(level), func(b *testing.B) {
-			opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: level, AlphaThreshold: 128})
-
-			b.ReportAllocs()
-			b.ResetTimer()
-
-			for i := 0; i < b.N; i++ {
-				benchSink8 = encodeBlockBC1WithOptions(block, opts)
-			}
-
-			reportMPixPerSecond(b, 16)
-		})
-	}
-}
-
-// BenchmarkEncodeBlockBC3 benchmarks BC3 block encoding at selected quality levels.
-func BenchmarkEncodeBlockBC3(b *testing.B) {
-	block := benchmarkBlockAlpha()
-
-	for _, level := range benchmarkQualityLevels() {
-		b.Run(qualityName(level), func(b *testing.B) {
-			opts := normalizeEncodeOptions(&EncodeOptions{QualityLevel: level, AlphaThreshold: 128})
-
-			b.ReportAllocs()
-			b.ResetTimer()
-
-			for i := 0; i < b.N; i++ {
-				benchSink16 = encodeBlockBC3WithOptions(block, opts)
-			}
-
-			reportMPixPerSecond(b, 16)
-		})
-	}
-}
+// benchSinkBytes retains image data so benchmark work remains observable.
+var benchSinkBytes []byte
 
 // BenchmarkEncodeImageBC1 benchmarks BC1 image encoding at several dimensions.
 func BenchmarkEncodeImageBC1(b *testing.B) {
-	sizes := benchmarkSizes()
+	sizes := benchmarkSizes(true)
 	for _, size := range sizes {
 		rgba := benchmarkRGBAOpaque(size, size)
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			for _, level := range benchmarkQualityLevels() {
+			for _, level := range benchmarkQualityLevels(size, true) {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
 					b.ReportAllocs()
@@ -85,11 +39,11 @@ func BenchmarkEncodeImageBC1(b *testing.B) {
 
 // BenchmarkEncodeImageBC3 benchmarks BC3 image encoding at several dimensions.
 func BenchmarkEncodeImageBC3(b *testing.B) {
-	sizes := benchmarkSizes()
+	sizes := benchmarkSizes(false)
 	for _, size := range sizes {
 		rgba := benchmarkRGBATranslucent(size, size)
 		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
-			for _, level := range benchmarkQualityLevels() {
+			for _, level := range benchmarkQualityLevels(size, true) {
 				opts := &EncodeOptions{QualityLevel: level, AlphaThreshold: 128}
 				b.Run(qualityName(level), func(b *testing.B) {
 					b.ReportAllocs()
@@ -116,19 +70,35 @@ func reportMPixPerSecond(b *testing.B, pixelsPerOp int) {
 	}
 }
 
-// benchmarkQualityLevels returns the quality presets used by encoding benchmarks.
-func benchmarkQualityLevels() []int {
-	return []int{QualityLevelFast, QualityLevelBalanced, QualityLevelBest}
+// benchmarkMulti reports whether the multi baseline is selected.
+func benchmarkMulti() bool {
+	return os.Getenv("BCN_BENCH_LARGE") != ""
 }
 
-// benchmarkSizes returns image dimensions used by encode and decode benchmarks.
-func benchmarkSizes() []int {
-	sizes := []int{256, 512}
-	if os.Getenv("BCN_BENCH_LARGE") != "" {
-		sizes = append(sizes, 1024, 2048)
+// benchmarkQualityLevels returns the presets retained for each image size.
+func benchmarkQualityLevels(size int, fastLarge bool) []int {
+	if !benchmarkMulti() {
+		return []int{QualityLevelFast, QualityLevelBalanced, QualityLevelBest}
 	}
 
-	return sizes
+	if size == 2048 && fastLarge {
+		return []int{QualityLevelFast, QualityLevelBalanced}
+	}
+
+	return []int{QualityLevelBalanced}
+}
+
+// benchmarkSizes returns square sizes, with an optional small case in multi.
+func benchmarkSizes(smallInMulti bool) []int {
+	if !benchmarkMulti() {
+		return []int{256}
+	}
+
+	if smallInMulti {
+		return []int{256, 2048}
+	}
+
+	return []int{2048}
 }
 
 // qualityName returns the benchmark label for a quality level.

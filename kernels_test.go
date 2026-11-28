@@ -9,9 +9,6 @@ import (
 	"testing"
 )
 
-// benchSinkMin and benchSinkMax retain benchmark results to prevent dead-code elimination.
-var benchSinkMin, benchSinkMax rgba8
-
 // TestFindMinMaxEquivalence verifies the dispatched kernel against the
 // pure-Go reference byte-exactly over edge and random blocks.
 func TestFindMinMaxEquivalence(t *testing.T) {
@@ -445,30 +442,6 @@ func TestLSQAlphaAccumulateEquivalence(t *testing.T) {
 				iter, a0, a1, got, want, alpha, palette)
 		}
 	}
-}
-
-// BenchmarkFindMinMax benchmarks the scalar and SIMD block min-max paths.
-func BenchmarkFindMinMax(b *testing.B) {
-	block := benchmarkBlockAlpha()
-
-	b.Run("dispatch", func(b *testing.B) {
-		b.ReportAllocs()
-
-		for i := 0; i < b.N; i++ {
-			benchSinkMin, benchSinkMax = findMinMax(block)
-		}
-
-		reportMPixPerSecond(b, 16)
-	})
-	b.Run("generic", func(b *testing.B) {
-		b.ReportAllocs()
-
-		for i := 0; i < b.N; i++ {
-			benchSinkMin, benchSinkMax = findMinMaxGeneric(block)
-		}
-
-		reportMPixPerSecond(b, 16)
-	})
 }
 
 // kernelTestBlocks yields edge-case and pseudo-random blocks for equivalence tests.

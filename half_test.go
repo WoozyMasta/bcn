@@ -9,9 +9,6 @@ import (
 	"testing"
 )
 
-// halfConversionBenchmarkSink keeps conversion results observable.
-var halfConversionBenchmarkSink uint16
-
 // TestFloat32ToFloat16BoundaryRounding checks independent IEEE rounding boundaries.
 func TestFloat32ToFloat16BoundaryRounding(t *testing.T) {
 	// 0x03ff and 0x0400 are 1023*2^-24 and 1024*2^-24; RNE picks even 0x0400.
@@ -192,29 +189,5 @@ func TestFloat16RoundTripCanonicalNaN(t *testing.T) {
 			t.Fatalf("half %#04x -> float32 bits %#08x -> half %#04x, want %#04x",
 				half, math.Float32bits(converted), got, want)
 		}
-	}
-}
-
-// BenchmarkFloat32ToFloat16 measures ordinary and boundary conversion paths.
-func BenchmarkFloat32ToFloat16(b *testing.B) {
-	tests := []struct {
-		name  string
-		value float32
-	}{
-		{name: "normal", value: 0.15625},
-		{name: "subnormal_to_normal_boundary", value: float32(math.Ldexp(2047, -25))},
-	}
-
-	for _, test := range tests {
-		b.Run(test.name, func(b *testing.B) {
-			inputs := [2]float32{
-				test.value,
-				math.Nextafter32(test.value, float32(math.Inf(1))),
-			}
-
-			for i := 0; i < b.N; i++ {
-				halfConversionBenchmarkSink = float32ToFloat16(inputs[i&1])
-			}
-		})
 	}
 }

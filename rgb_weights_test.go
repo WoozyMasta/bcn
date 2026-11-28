@@ -11,9 +11,6 @@ import (
 	"testing"
 )
 
-// rgbWeightsBenchmarkSink prevents fixedRGBWeights calls from being optimized away.
-var rgbWeightsBenchmarkSink rgbWeightsFP
-
 // TestFixedRGBWeightsDomain checks sanitization and normalization at float64 boundaries.
 func TestFixedRGBWeightsDomain(t *testing.T) {
 	nan := math.NaN()
@@ -466,25 +463,6 @@ func TestFixedRGBWeightsScoreKernelParity(t *testing.T) {
 		if ok && got != want {
 			t.Fatalf("SIMD score for %+v weights = %d, want %d", w, got, want)
 		}
-	}
-}
-
-// BenchmarkFixedRGBWeights records normal-input normalization cost.
-func BenchmarkFixedRGBWeights(b *testing.B) {
-	tests := []struct {
-		name   string
-		weight RGBWeights
-	}{
-		{name: "default", weight: RGBWeights{R: 0.3, G: 0.6, B: 0.1}},
-		{name: "custom", weight: RGBWeights{R: 1, G: 2, B: 3}},
-	}
-
-	for _, test := range tests {
-		b.Run(test.name, func(b *testing.B) {
-			for range b.N {
-				rgbWeightsBenchmarkSink = fixedRGBWeights(test.weight.R, test.weight.G, test.weight.B)
-			}
-		})
 	}
 }
 
