@@ -158,41 +158,56 @@ validated by exhaustive, randomized and fuzz equivalence tests.
 
 ## Performance
 
-Benchmarks report MPix/s (millions of pixels per second).
-Each operation counts 16 pixels for a block, width × height for an image,
-or the base-level pixels for mipmap generation.
+The tables show median throughput in **MPix/s** (millions of pixels per second)
+on amd64 Ryzen 9 5950X.
+Throughput counts width x height pixels per image,
+base-level pixels for mipmaps, and the sum of image pixels for a batch.
+A dash marks an unmeasured case.
 
-The tables show rounded medians for 512×512 images (amd64, Ryzen 9 5950X).
-BC6H uses unsigned input.
-BC7 encoding uses opaque input, and BC7 decoding uses input with alpha.
+### Single-thread, 256×256 (`GOMAXPROCS=1`)
 
-Single-thread (`GOMAXPROCS=1`)
+Format         | Fast | Balanced |   Best | Decode
+-------------- | ---: | -------: | -----: | -----:
+**BC1**        |  174 |     8.02 |   2.56 |  3,040
+**BC2**        |  127 |     6.50 |   2.13 |  2,600
+**BC3**        | 86.8 |     7.50 |   2.61 |  2,280
+**BC4**        |  101 |     36.6 |   33.4 |  2,730
+**BC5**        | 54.8 |     21.2 |   19.7 |  2,180
+**BC4S**       | 78.8 |     11.7 |   14.5 |  2,010
+**BC5S**       | 55.9 |     7.48 |   6.68 |  1,570
+**BC6H UF16**  | 23.9 |     1.09 |  0.321 |    101
+**BC6H SF16**  | 20.4 |    0.995 |  0.306 |      -
+**BC7 opaque** | 13.9 |    0.229 |  0.122 |      -
+**BC7 alpha**  | 13.2 |    0.355 |  0.269 |   71.1
 
-Format   | Fast, MPix/s | Balanced, MPix/s | Best, MPix/s | Decode, MPix/s
--------- | -----------: | ---------------: | -----------: | -------------:
-**BC1**  |          129 |             5.84 |         2.01 |          3,010
-**BC2**  |          122 |             6.22 |         1.96 |          2,610
-**BC3**  |         82.9 |             5.71 |         2.01 |          2,220
-**BC4**  |          117 |               44 |         39.5 |          2,520
-**BC5**  |         59.6 |             20.8 |         19.8 |          2,010
-**BC4S** |         73.8 |               11 |         8.86 |          2,060
-**BC5S** |         32.7 |             4.45 |         4.44 |          1,560
-**BC6H** |         16.7 |            0.731 |        0.239 |           63.6
-**BC7**  |         12.8 |            0.216 |        0.116 |           44.6
+### Automatic workers (`GOMAXPROCS=32`)
 
-Parallel encoding with automatic workers (`GOMAXPROCS=32`)
+#### 2048×2048
 
-Format   | Fast, MPix/s | Balanced, MPix/s | Best, MPix/s
--------- | -----------: | ---------------: | -----------:
-**BC1**  |        1,080 |             87.4 |         28.5
-**BC2**  |          934 |             81.5 |         27.9
-**BC3**  |          672 |             76.5 |         25.8
-**BC4**  |          897 |              406 |          402
-**BC5**  |          591 |              256 |          243
-**BC4S** |          556 |              138 |          144
-**BC5S** |          326 |               47 |           58
-**BC6H** |          183 |             12.6 |         4.03
-**BC7**  |          134 |             2.95 |         1.63
+Format         |  Fast | Balanced | Decode
+-------------- | ----: | -------: | -----:
+**BC1**        | 1,660 |      108 |  1,990
+**BC2**        | 1,730 |      108 |  3,430
+**BC3**        | 1,060 |     95.2 |  1,810
+**BC4**        | 1,530 |      539 |  3,560
+**BC5**        |   805 |      313 |  3,030
+**BC4S**       |     - |      173 |  2,380
+**BC5S**       |     - |     94.1 |  2,500
+**BC6H UF16**  |   174 |     8.59 |    577
+**BC6H SF16**  |     - |     10.6 |      -
+**BC7 opaque** |   134 |     2.21 |      -
+**BC7 alpha**  |     - |     3.38 |    589
+
+#### 256×256
+
+Format         | Balanced | Decode
+-------------- | -------: | -----:
+**BC1**        |     59.6 |  1,010
+**BC5**        |      184 |      -
+**BC6H UF16**  |     8.69 |      -
+**BC6H SF16**  |     8.33 |      -
+**BC7 opaque** |     1.90 |      -
+**BC7 alpha**  |     3.27 |    260
 
 Fast/Balanced/Best correspond to
 `QualityLevelFast`, `QualityLevelBalanced`, `QualityLevelBest`.
