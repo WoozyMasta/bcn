@@ -59,6 +59,7 @@ func (d *DDS) IsCubemap() bool {
 
 // ReadDDS parses a DDS stream with BCn payload.
 // Cubemaps and mipmaps are supported; arrays are not.
+// Legacy volume headers with depth 1 use the standard single-surface layout.
 // Uncompressed textures require tightly packed rows.
 // For readers other than [bytes.Reader] and [bytes.Buffer], ReadDDS returns
 // [ErrDDSStreamTooLarge] if the declared size including headers exceeds 256 MiB.
@@ -69,8 +70,19 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 		return nil, err
 	}
 
-	if header.Depth > 1 || header.Flags&DDSFlagDepth != 0 || header.Caps2&ddsCaps2Volume != 0 {
-		return nil, ErrUnsupportedDDSResourceDimension
+	hasDepth := header.Flags&DDSFlagDepth != 0
+	volume := header.Caps2&ddsCaps2Volume != 0
+
+	if header.Depth > 1 || hasDepth || volume {
+		// Some legacy volume files contain exactly one slice at every mip level.
+		singleSlice := header.Depth == 1 &&
+			hasDepth &&
+			volume &&
+			header.Caps2&(DDSCaps2Cubemap|ddsCaps2CubemapFaces) == 0 &&
+			header.PixelFormat.FourCC != DDSFourCCDX10
+		if !singleSlice {
+			return nil, ErrUnsupportedDDSResourceDimension
+		}
 	}
 
 	cubemap := header.Caps2&DDSCaps2Cubemap != 0
@@ -663,6 +675,15 @@ func EncodeDDSWithOptions(images []image.Image, format Format, opts *EncodeOptio
 func ddsFormatFromHeader(r io.Reader, header *DDSHeader) (Format, *DDSHeaderDX10, error) {
 	pf := header.PixelFormat
 	if pf.Flags&DDSPFFourCC == 0 {
+		if pf.Flags == DDSPFLuminance &&
+			pf.RGBBitCount == 8 &&
+			pf.RBitMask == 0xff &&
+			pf.GBitMask == 0 &&
+			pf.BBitMask == 0 &&
+			pf.ABitMask == 0 {
+			return FormatR8, nil, nil
+		}
+
 		if pf.Flags&DDSPFRGB != 0 && pf.RGBBitCount == 24 && pf.ABitMask == 0 {
 			if pf.RBitMask == 0x000000ff && pf.GBitMask == 0x0000ff00 && pf.BBitMask == 0x00ff0000 {
 				return FormatRGB8, nil, nil

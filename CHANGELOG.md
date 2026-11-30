@@ -19,7 +19,6 @@ and this project adheres to [Semantic Versioning][].
 ### Changed
 
 * Support Go 1.22 and remove the runtime dependency on `golang.org/x/sys`.
-* Fix builds and preserve BC6H encoding results on 32-bit systems.
 * Reject unknown formats and BC6H in the byte-image API
   before allocating pixel buffers.
 * Prevent BC1/2/3 encoding panics from oversized `ColorStep` overrides.
@@ -85,6 +84,12 @@ and this project adheres to [Semantic Versioning][].
   once a candidate reconstructs the block exactly.
 * Reuse a smaller worker pool for BC7 quality levels 4 and above
   when the selected worker count would otherwise force serial encoding.
+
+### Fixed
+
+* Read legacy DDS volume textures with one depth slice.
+* Decode legacy 8-bit DDS luminance textures (L8).
+* Builds and preserve BC6H encoding results on 32-bit systems.
 
 ## [0.7.0][] - 2026-08-02
 

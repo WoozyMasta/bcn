@@ -21,6 +21,72 @@ func TestDDSUncompressedBGRA(t *testing.T) {
 	assertDDSUncompressedRoundTrip(t, FormatBGRA8, color.NRGBA{R: 5, G: 15, B: 25, A: 255})
 }
 
+// TestDDSLegacyL8 checks the luminance header used by DayZ's SMAA search texture.
+func TestDDSLegacyL8(t *testing.T) {
+	header := CreateDDSHeaderRGBA8(2, 1, 0)
+	header.PitchOrLinearSize = 2
+	header.PixelFormat = DDSPixelFormat{
+		Size:        DDSPixelFormatSize,
+		Flags:       DDSPFLuminance,
+		RGBBitCount: 8,
+		RBitMask:    0xff,
+	}
+
+	var data bytes.Buffer
+
+	if err := WriteDDSMagic(&data); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteDDSHeader(&data, header); err != nil {
+		t.Fatal(err)
+	}
+
+	data.Write([]byte{0x20, 0xad})
+
+	texture, decoded, err := DecodeDDS(&data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := color.NRGBA{R: 0xad, G: 0xad, B: 0xad, A: 255}
+	if got := decoded.NRGBAAt(1, 0); got != want || texture.Format != FormatR8 {
+		t.Fatalf("decoded pixel = %v, format = %v; want %v R8", got, texture.Format, want)
+	}
+}
+
+// TestDDSLegacySingleSlice checks the layout used by DayZ water normal maps.
+func TestDDSLegacySingleSlice(t *testing.T) {
+	header := CreateDDSHeaderRGBA8(2, 1, 0)
+	header.Flags |= DDSFlagDepth
+	header.Flags &^= DDSFlagPitch
+	header.Depth = 1
+	header.Caps2 = ddsCaps2Volume
+	header.PitchOrLinearSize = 8
+
+	var data bytes.Buffer
+
+	if err := WriteDDSMagic(&data); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteDDSHeader(&data, header); err != nil {
+		t.Fatal(err)
+	}
+
+	data.Write([]byte{25, 15, 5, 255, 40, 30, 20, 128})
+
+	texture, image, err := DecodeDDS(&data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := color.NRGBA{R: 20, G: 30, B: 40, A: 128}
+	if got := image.NRGBAAt(1, 0); got != want || texture.Format != FormatBGRA8 {
+		t.Fatalf("decoded pixel = %v, format = %v; want %v BGRA8", got, texture.Format, want)
+	}
+}
+
 // TestDDSUncompressedRejectsRowPadding checks that RGB8 padding is never decoded as pixels.
 func TestDDSUncompressedRejectsRowPadding(t *testing.T) {
 	header := CreateDDSHeaderRGBA8(2, 2, 1)
