@@ -153,7 +153,7 @@ func downscaleSRGBParallel(src *image.NRGBA, width, height, workers, procs int) 
 
 	level.wg.Add(workers)
 
-	jobs := sharedEncodePool.grow(workers, procs)
+	jobs := sharedEncodePool.grow(procs)
 
 	for w := range workers {
 		start, end := splitBlockRange(height, workers, w)

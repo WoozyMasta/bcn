@@ -39,7 +39,7 @@ type encodeLanes struct {
 	chunks int            // Number of nonempty ranges.
 }
 
-// encodePool keeps a fixed queue and grows to the highest worker count requested.
+// encodePool keeps a fixed queue and grows to the highest GOMAXPROCS it has seen.
 type encodePool struct {
 	jobs    chan encodeJob // Queue sized to P on the first parallel operation.
 	mu      sync.Mutex     // Protects pool initialization and worker growth.
@@ -51,7 +51,7 @@ type encodePool struct {
 //nolint:gocritic // This call owns the job template. Each send copies the range for a worker.
 func runEncodeJobs(job encodeJob, total, workers, procs int) {
 	workers = min(workers, procs)
-	jobs := sharedEncodePool.grow(workers, procs)
+	jobs := sharedEncodePool.grow(procs)
 
 	var wg sync.WaitGroup
 
@@ -88,7 +88,7 @@ func runEncodeLaneJobs(job *encodeJob, lanes *encodeLanes, workers, procs int) {
 
 	job.wg = &lanes.wg
 	job.lanes = lanes
-	jobs := sharedEncodePool.grow(workers, procs)
+	jobs := sharedEncodePool.grow(procs)
 
 	for range workers {
 		jobs <- *job
@@ -97,8 +97,8 @@ func runEncodeLaneJobs(job *encodeJob, lanes *encodeLanes, workers, procs int) {
 	lanes.wg.Wait()
 }
 
-// grow starts only the additional workers needed and retains the same queue.
-func (p *encodePool) grow(workers, procs int) chan encodeJob {
+// grow reaches the processor limit so concurrent calls can fill it together.
+func (p *encodePool) grow(procs int) chan encodeJob {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -106,7 +106,7 @@ func (p *encodePool) grow(workers, procs int) chan encodeJob {
 		p.jobs = make(chan encodeJob, procs)
 	}
 
-	for p.workers < workers {
+	for p.workers < procs {
 		go encodeWorker(p.jobs)
 
 		p.workers++

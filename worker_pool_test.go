@@ -90,7 +90,9 @@ func TestBlockPoolsConcurrentParity(t *testing.T) {
 		t.Fatal("serial calls changed pool state")
 	}
 
-	for _, procs := range []int{2, 4} {
+	wantEnc, wantDec := initialEnc, initialDec
+
+	for _, procs := range []int{2, 8, 2} {
 		runtime.GOMAXPROCS(procs)
 
 		var wg sync.WaitGroup
@@ -131,9 +133,12 @@ func TestBlockPoolsConcurrentParity(t *testing.T) {
 			decQueue = sharedDecodePool.jobs
 		}
 
+		wantEnc = max(wantEnc, procs)
+		wantDec = max(wantDec, min(procs, 4))
+
 		if sharedEncodePool.jobs != encQueue || sharedDecodePool.jobs != decQueue ||
-			sharedEncodePool.workers != max(initialEnc, procs) ||
-			sharedDecodePool.workers != max(initialDec, procs) {
+			sharedEncodePool.workers != wantEnc ||
+			sharedDecodePool.workers != wantDec {
 			t.Fatalf("P=%d: unexpected queue or worker counts (encode=%d, decode=%d)",
 				procs, sharedEncodePool.workers, sharedDecodePool.workers)
 		}
