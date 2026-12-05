@@ -7,6 +7,7 @@ package bcn
 import (
 	"bytes"
 	"encoding/binary"
+	"io"
 	"testing"
 )
 
@@ -70,6 +71,47 @@ func TestDDSDX10BCSRGBRead(t *testing.T) {
 	}
 }
 
+// TestReadDDSVolume checks slice order and mip chains that continue along depth.
+func TestReadDDSVolume(t *testing.T) {
+	header := CreateDDSHeaderRGBA8(2, 2, 3)
+	header.Flags |= DDSFlagDepth
+	header.Caps2 = ddsCaps2Volume
+	header.Depth = 4
+
+	var encoded bytes.Buffer
+
+	if err := WriteDDSMagic(&encoded); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteDDSHeader(&encoded, header); err != nil {
+		t.Fatal(err)
+	}
+
+	base := bytes.Repeat([]byte{3, 2, 1, 255}, 16)
+	middle := []byte{30, 20, 10, 255, 60, 50, 40, 255}
+	last := []byte{90, 80, 70, 255}
+
+	for _, level := range [][]byte{base, middle, last} {
+		encoded.Write(level)
+	}
+
+	texture, decoded, err := DecodeDDS(bytes.NewReader(encoded.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if texture.Depth != 4 || len(texture.Faces) != 1 || len(texture.Faces[0].Mipmaps) != 3 ||
+		!bytes.Equal(texture.Faces[0].Mipmaps[1], middle) ||
+		!bytes.Equal(texture.Faces[0].Mipmaps[2], last) ||
+		!bytes.Equal(decoded.Pix[:4], []byte{1, 2, 3, 255}) {
+		t.Fatalf("unexpected volume layout: %+v", texture)
+	}
+
+	_, err = ReadDDS(bytes.NewReader(encoded.Bytes()[:encoded.Len()-1]))
+	requireAPIError(t, err, io.ErrUnexpectedEOF)
+}
+
 // TestReadDDSGeometry checks that malformed headers leave their payload unread.
 func TestReadDDSGeometry(t *testing.T) {
 	const cubeCaps = DDSCaps2Cubemap | ddsCaps2CubemapFaces
@@ -85,7 +127,7 @@ func TestReadDDSGeometry(t *testing.T) {
 		rectangular  bool
 	}{
 		{name: "pixel format size", badPixelSize: true, want: ErrInvalidDDSPixelFormatSize},
-		{name: "legacy volume", depth: 4, want: ErrUnsupportedDDSResourceDimension},
+		{name: "depth without volume flags", depth: 4, want: ErrUnsupportedDDSResourceDimension},
 		{name: "DX10 cube only", dx10: true, misc: ddsMiscTextureCube, want: ErrInvalidFaceCount},
 		{name: "legacy cube only", dx10: true, caps2: cubeCaps, want: ErrInvalidFaceCount},
 		{name: "partial cube", caps2: cubeCaps &^ ddsCaps2CubemapNegZ, want: ErrInvalidFaceCount},

@@ -37,19 +37,20 @@ const (
 	ddsMiscTextureCube = 0x4
 )
 
-// Face contains all mip levels for a single face.
+// Face contains one mip chain. Volume levels store tightly packed slices in Z order.
 type Face struct {
 	Mipmaps [][]byte // Mipmaps of the face.
 }
 
 // DDS represents a DDS texture with BCn payload.
 //
-// Faces is 1 for 2D textures or 6 for cubemaps.
+// Faces contains one mip chain for a 2D or volume texture, and six for a cubemap.
 type DDS struct {
 	Faces  []Face // Faces of the texture.
 	Format Format // Format of the texture.
 	Width  int    // Width of the texture.
 	Height int    // Height of the texture.
+	Depth  int    // Depth of a legacy volume texture, or zero for a 2D texture or cubemap.
 }
 
 // IsCubemap reports whether the DDS contains six faces.
@@ -59,7 +60,7 @@ func (d *DDS) IsCubemap() bool {
 
 // ReadDDS parses a DDS stream with BCn payload.
 // Cubemaps and mipmaps are supported; arrays are not.
-// Legacy volume headers with depth 1 use the standard single-surface layout.
+// Legacy volumes store all Z slices of each mip together. Depth 1 uses the 2D layout.
 // Uncompressed textures require tightly packed rows.
 // For readers other than [bytes.Reader] and [bytes.Buffer], ReadDDS returns
 // [ErrDDSStreamTooLarge] if the declared size including headers exceeds 256 MiB.
@@ -73,15 +74,22 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 	hasDepth := header.Flags&DDSFlagDepth != 0
 	volume := header.Caps2&ddsCaps2Volume != 0
 
+	var depth int
+
 	if header.Depth > 1 || hasDepth || volume {
-		// Some legacy volume files contain exactly one slice at every mip level.
-		singleSlice := header.Depth == 1 &&
-			hasDepth &&
-			volume &&
-			header.Caps2&(DDSCaps2Cubemap|ddsCaps2CubemapFaces) == 0 &&
-			header.PixelFormat.FourCC != DDSFourCCDX10
-		if !singleSlice {
+		if header.Depth == 0 || !hasDepth || !volume ||
+			header.Caps2&(DDSCaps2Cubemap|ddsCaps2CubemapFaces) != 0 ||
+			header.PixelFormat.FourCC == DDSFourCCDX10 {
 			return nil, ErrUnsupportedDDSResourceDimension
+		}
+
+		if header.Depth > 1 {
+			var err error
+
+			depth, err = intFromUint32(header.Depth)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -129,8 +137,8 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 		return nil, ErrInvalidDimensions
 	}
 
-	// The larger dimension must still be at least one at the last mip level.
-	if max(width, height)>>(mipCount-1) == 0 {
+	// The largest dimension must still be at least one at the last mip level.
+	if max(width, height, depth)>>(mipCount-1) == 0 {
 		return nil, ErrInvalidDDSMipmapCount
 	}
 
@@ -169,25 +177,21 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 
 	var faceBytes int
 
-	w, h := width, height
-
-	for range mipCount {
-		size, err := mipSize(format, w, h)
+	mipBytes := make([]int, mipCount)
+	for level := range mipBytes {
+		sliceBytes, err := mipSize(format, max(1, width>>level), max(1, height>>level))
 		if err != nil {
 			return nil, err
 		}
 
-		faceBytes, err = checkedAddInt(faceBytes, size)
+		mipBytes[level], err = checkedMulInt(sliceBytes, max(1, depth>>level))
 		if err != nil {
 			return nil, err
 		}
 
-		if w > 1 {
-			w >>= 1
-		}
-
-		if h > 1 {
-			h >>= 1
+		faceBytes, err = checkedAddInt(faceBytes, mipBytes[level])
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -225,16 +229,9 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 
 	faces := make([]Face, faceCount)
 	for face := 0; face < faceCount; face++ {
-		w := width
-		h := height
 		mips := make([][]byte, mipCount)
 
-		for i := range mipCount {
-			size, err := mipSize(format, w, h)
-			if err != nil {
-				return nil, err
-			}
-
+		for i, size := range mipBytes {
 			buf := make([]byte, size)
 
 			if _, err := io.ReadFull(r, buf); err != nil {
@@ -248,27 +245,23 @@ func ReadDDS(r io.Reader) (*DDS, error) {
 			}
 
 			mips[i] = buf
-
-			if w > 1 {
-				w >>= 1
-			}
-
-			if h > 1 {
-				h >>= 1
-			}
 		}
 
 		faces[face] = Face{Mipmaps: mips}
 	}
 
-	return &DDS{Format: format, Width: width, Height: height, Faces: faces}, nil
+	return &DDS{Format: format, Width: width, Height: height, Depth: depth, Faces: faces}, nil
 }
 
-// Write serializes the DDS to a stream.
+// Write serializes a 2D texture or cubemap to a DDS stream.
 // Inconsistent faces or mipmaps are rejected before writing.
 func (d *DDS) Write(w io.Writer) error {
 	if d == nil {
 		return ErrNilDDS
+	}
+
+	if d.Depth != 0 {
+		return ErrUnsupportedDDSResourceDimension
 	}
 
 	if d.Width <= 0 || d.Height <= 0 {
@@ -629,13 +622,13 @@ func (d *DDS) Write(w io.Writer) error {
 	return nil
 }
 
-// DecodeDDS decodes the first face/mip level of a DDS into an image.
+// DecodeDDS decodes the first face or slice at the top level into an image.
 // This is a convenience wrapper around ReadDDS + DecodeImageWithOptions with nil options.
 func DecodeDDS(r io.Reader) (*DDS, *image.NRGBA, error) {
 	return DecodeDDSWithOptions(r, nil)
 }
 
-// DecodeDDSWithOptions decodes the first face/mip level of a DDS into an image with options.
+// DecodeDDSWithOptions decodes the first face or slice at the top level with options.
 // This is a convenience wrapper around ReadDDS + DecodeImageWithOptions.
 func DecodeDDSWithOptions(r io.Reader, opts *DecodeOptions) (*DDS, *image.NRGBA, error) {
 	d, err := ReadDDS(r)
@@ -647,7 +640,9 @@ func DecodeDDSWithOptions(r io.Reader, opts *DecodeOptions) (*DDS, *image.NRGBA,
 		return d, nil, ErrNoMipmaps
 	}
 
-	img, err := DecodeImageWithOptions(d.Faces[0].Mipmaps[0], d.Width, d.Height, d.Format, opts)
+	data := d.Faces[0].Mipmaps[0]
+
+	img, err := DecodeImageWithOptions(data[:len(data)/max(1, d.Depth)], d.Width, d.Height, d.Format, opts)
 	if err != nil {
 		return d, nil, err
 	}

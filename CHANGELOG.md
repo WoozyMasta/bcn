@@ -87,7 +87,7 @@ and this project adheres to [Semantic Versioning][].
 
 ### Fixed
 
-* Read legacy DDS volume textures with one depth slice.
+* Read legacy DDS volume textures with multiple Z slices and mip levels.
 * Decode legacy 8-bit DDS luminance textures (L8).
 * Builds and preserve BC6H encoding results on 32-bit systems.
 
