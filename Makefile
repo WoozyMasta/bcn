@@ -24,7 +24,7 @@ BCDEC_HEADER := testdata/gen/bcdec.h
 
 check-fast: markdown-lint generate verify tidy vet align-fix lint-fix test test-pure
 check: check-fast test-386 test-386-pure test-race test-race-pure vulncheck fuzz
-ci: download tools-ci generate-check verify tidy-check vulncheck vet align lint test test-pure test-386 test-386-pure
+ci: download tools-ci generate-check verify tidy-check vulncheck vet align lint test-all
 
 .PHONY: generate generate-check
 
@@ -51,7 +51,9 @@ gen-parity-fixtures-clean:
 gen-parity-fixtures-check: gen-parity-fixtures
 	git diff --exit-code -- testdata/parity
 
-.PHONY: test test-386 test-race test-pure test-386-pure test-race-pure
+.PHONY: test-all test test-386 test-race test-pure test-386-pure test-race-pure
+
+test-all: test test-386 test-race test-pure test-386-pure test-race-pure
 
 test:
 	$(GO) test ./...

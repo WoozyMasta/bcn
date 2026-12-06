@@ -20,7 +20,7 @@ jobs:
       - uses: rvben/rumdl@v0
 
       - name: Run CI
-        run: make ci test-race test-race-pure fuzz FUZZ_TIME=4s
+        run: make ci fuzz FUZZ_TIME=4s
 
       - name: Extract changelog
         run: make release-notes > release.md

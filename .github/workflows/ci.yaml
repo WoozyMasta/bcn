@@ -15,6 +15,8 @@ concurrency:
 jobs:
   compatibility:
     runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -22,16 +24,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Run test suite
-        run: go test ./...
-
-      - name: Run purego test suite
-        run: go test -tags purego -count=1 ./...
-
-      - name: Run 386 test suite
-        run: GOARCH=386 go test -count=1 ./...
-
-      - name: Run purego 386 test suite
-        run: GOARCH=386 go test -tags purego -count=1 ./...
+        run: make test-all
 
   test:
     runs-on: ubuntu-latest
