@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning][].
 ### Removed
 -->
 
-## Unreleased
+## [0.8.0][] - 2026-12-07
 
 ### Changed
 
@@ -90,6 +90,8 @@ and this project adheres to [Semantic Versioning][].
 * Read legacy DDS volume textures with multiple Z slices and mip levels.
 * Decode legacy 8-bit DDS luminance textures (L8).
 * Builds and preserve BC6H encoding results on 32-bit systems.
+
+[0.8.0]: https://github.com/WoozyMasta/bcn/compare/v0.7.0...v0.8.0
 
 ## [0.7.0][] - 2026-08-02
 
